@@ -339,5 +339,83 @@ class TestValidationRefusesOpenRepair(RepoCase):
             self.assertEqual(validation.main(["record", "x"]), 0)
 
 
+class TestMissingStateAfterRed(RepoCase):
+    """A red run leaves a marker beside the validation stamp; losing the loop's
+    state afterwards must not read as "no loop" and let HEAD be stamped."""
+
+    def setUp(self):
+        super().setUp()
+        self._write(".specwork/_state/x-state.json", json.dumps({"branch": "main"}))
+
+    def _record(self):
+        err = StringIO()
+        with redirect_stderr(err), redirect_stdout(StringIO()):
+            rc = validation.main(["record", "x"])
+        return rc, err.getvalue()
+
+    def _stamp(self):
+        path = os.path.join(self.tmp, ".specwork/_state/x-validated.json")
+        if not os.path.exists(path):
+            return {}
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+
+    def test_red_marks_repair_pending(self):
+        self._run("red")
+        self.assertEqual(self._stamp()["repair_pending"]["base"], self.base)
+
+    def test_deleted_state_blocks_green_and_record(self):
+        self._run("red")
+        self._write("tests/test_app.py", "def test_x():\n    assert True\n")  # weakened
+        _git(self.tmp, "commit", "-q", "-am", "weaken")
+        os.remove(repair.state_file())
+        rc, out = self._run("green")
+        self.assertEqual(rc, 1)
+        self.assertIn("state is gone", out)
+        rc, err = self._record()
+        self.assertEqual(rc, 1)
+        self.assertIn("state is gone", err)
+        self.assertNotIn("sha", self._stamp())
+        self.assertEqual(validation.record("x"), "")  # the function refuses too
+
+    def test_corrupted_state_blocks_record(self):
+        self._run("red")
+        with open(repair.state_file(), "w", encoding="utf-8") as f:
+            f.write("{not json")
+        self.assertEqual(self._record()[0], 1)
+
+    def test_clean_repair_clears_the_marker(self):
+        self._run("red")
+        self._write("app.py", "x = 2\n")
+        self._run("pre")
+        _git(self.tmp, "commit", "-q", "-am", "fix")
+        self.assertEqual(self._run("green")[0], 0)
+        self.assertNotIn("repair_pending", self._stamp())
+        self.assertEqual(self._record()[0], 0)
+        self.assertEqual(self._stamp()["sha"], subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], text=True).strip())
+
+    def test_reset_clears_the_marker(self):
+        self._run("red")
+        os.remove(repair.state_file())
+        self._run("reset")
+        self.assertEqual(self._stamp(), {})
+        self.assertEqual(self._record()[0], 0)
+
+    def test_marker_survives_a_second_red(self):
+        self._run("red")
+        first = self._stamp()["repair_pending"]
+        self._write("app.py", "x = 3\n")
+        self._run("pre")
+        self._run("red")
+        self.assertEqual(self._stamp()["repair_pending"], first)
+
+    def test_no_pipeline_keeps_old_behavior(self):
+        os.remove(os.path.join(self.tmp, ".specwork/_state/x-state.json"))
+        self._run("red")
+        os.remove(repair.state_file())
+        self.assertEqual(self._run("green")[0], 0)
+
+
 if __name__ == "__main__":
     unittest.main()
