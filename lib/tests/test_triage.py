@@ -1,3 +1,5 @@
+import contextlib
+import io
 import json
 import os
 import sys
@@ -384,6 +386,33 @@ class TestOverrideLivesInSpec(TmpSpecCase):
         self.assertEqual(self._spec(), bad)
         self.assertEqual(self._path_json()["ticket_type"], "high-risk")
         self.assertNotIn("override", self._path_json())
+
+    def test_mr_note_names_the_override(self):
+        self._write_spec("s", KAFKA_SPEC)
+        self._run("--tier", "focused", "--reason", "negated Kafka mention")
+        before = self._spec()
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(self._run("--mr-note"), 0)
+        self.assertEqual(out.getvalue().strip(),
+                         "- Triage override: `focused` (classifier: `high-risk` — "
+                         "high-risk (async/eventing)). Reason: negated Kafka mention")
+        self.assertEqual(self._spec(), before)  # read-only
+
+    def test_mr_note_is_empty_without_override(self):
+        self._write_spec("s", KAFKA_SPEC)
+        self._run()
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(self._run("--mr-note"), 0)
+        self.assertEqual(out.getvalue(), "")
+        self.assertEqual(triage.mr_note("## Triage\n\n- **Override**: bogus\n"), "")
+
+    def test_mr_note_without_a_spec_is_silent(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(triage.main(["nope", "--spec-dir", str(self.tmp), "--mr-note"]), 0)
+        self.assertEqual(out.getvalue(), "")
 
     def test_section_before_other_headings_is_moved_to_the_end(self):
         self._write_spec("s", KAFKA_SPEC)

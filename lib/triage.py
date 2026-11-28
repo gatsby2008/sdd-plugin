@@ -28,6 +28,7 @@ Standalone:
   python3 triage.py <slug> --spec-dir DIR  # custom .specwork root
   python3 triage.py <slug> --tier focused --reason "only logs, no publish"
   python3 triage.py <slug> --tier auto     # drop a previous override
+  python3 triage.py <slug> --mr-note       # read-only: the MR description line for an override
 """
 import argparse
 import json
@@ -205,8 +206,25 @@ def read_spec_override(text):
     tier = re.search(r"(?m)^- \*\*Override\*\*:\s*(\S+)\s*$", body)
     reason = re.search(r"(?m)^- \*\*Reason\*\*:\s*(.*?)\s*$", body)
     if tier and reason and tier.group(1) in PATHS and reason.group(1):
-        return True, {"tier": tier.group(1), "reason": reason.group(1)}
+        found = {"tier": tier.group(1), "reason": reason.group(1)}
+        for key, label in (("auto_tier", "Automatic tier"), ("auto_why", "Automatic reason")):
+            m = re.search(rf"(?m)^- \*\*{label}\*\*:\s*(.*?)\s*$", body)
+            if m and m.group(1):
+                found[key] = m.group(1)
+        return True, found
     return True, None
+
+
+def mr_note(text):
+    """One MR-description line for the spec's tier override, or "" when there is none."""
+    _, ov = read_spec_override(text)
+    if not ov:
+        return ""
+    auto = ""
+    if ov.get("auto_tier"):
+        auto = " (classifier: `{}`{})".format(
+            ov["auto_tier"], " — " + ov["auto_why"] if ov.get("auto_why") else "")
+    return "- Triage override: `{}`{}. Reason: {}".format(ov["tier"], auto, ov["reason"])
 
 
 def write_spec_triage(spec_path, override):
@@ -262,7 +280,19 @@ def main(argv=None):
     parser.add_argument("--tier", choices=sorted(PATHS) + ["auto"],
                         help="force the tier (needs --reason); 'auto' drops an override")
     parser.add_argument("--reason", default="", help="why the tier is forced")
+    parser.add_argument("--mr-note", action="store_true",
+                        help="print the MR description line for the spec's override (read-only)")
     args = parser.parse_args(argv)
+
+    if args.mr_note:
+        spec_path = Path(args.spec_dir) / "_spec" / f"{args.slug}-spec.md"
+        try:
+            note = mr_note(spec_path.read_text(encoding="utf-8"))
+        except OSError:
+            note = ""
+        if note:
+            print(note)
+        return 0
 
     if args.tier and args.tier != "auto" and not args.reason.strip():
         print("--tier needs --reason: say why the automatic tier is wrong.", file=sys.stderr)

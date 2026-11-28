@@ -67,7 +67,8 @@ python3 ${CLAUDE_PLUGIN_ROOT}/lib/triage.py <slug> --tier auto      # drop the o
   `/sdd:mr` publishes the spec to `docs/specs/` and the registry, so "why did
   this skip the plan?" still has an answer after `/sdd:close` wipes
   `.specwork/`. `path.json` mirrors it under `override` (`tier`, `reason`,
-  `auto_tier`, `auto_why`) for the gates.
+  `auto_tier`, `auto_why`) for the gates. `/sdd:mr` also adds one line about it to
+  the MR description (`triage.py <slug> --mr-note`), so the reviewer sees it.
 
   ```markdown
   ## Triage
