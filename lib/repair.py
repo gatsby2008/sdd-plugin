@@ -23,7 +23,10 @@ opened) and rejects:
 State lives in the git dir, one file per branch (``sdd-repair-<branch>-<hash>.json``),
 never in ``.specwork/`` and never committed: ``base``, ``attempts``,
 ``untracked_at_open`` (ignored by the guard and by ``green``), ``checked_tree``
-(re-checking the same red content costs no attempt) and ``green_tree``.
+(re-checking the same red content costs no attempt), ``reruns`` (how many times
+that unchanged content was re-checked — capped at ``MAX_FREE_RERUNS``, so a
+flaky suite can't keep the loop spinning for free), ``green_tree`` and ``flaky``
+(content that went red passed with no change; reported in the MR description).
 Opening a loop prunes the state of deleted branches.
 
 What reads it in code:
@@ -43,9 +46,11 @@ This raises the bar; it is not tamper-proof (``reset`` exists for humans).
 
 CLI (``python3 repair.py <cmd>``):
   red              check.sh failed: open the loop (or count the failure); rc 3 = attempts exhausted
-  pre              before re-running check.sh: guard + count the attempt;
-                   prints NONE | RUN_CHECK | SKIP_CHECK; rc 1 = guard violation or exhausted
-  green            check.sh passed: rc 0 = closed, push may proceed · 4 = commit the repair first · 1 = violation
+  pre              before re-running check.sh: guard + count the attempt (or the free re-run);
+                   prints NONE | RUN_CHECK | SKIP_CHECK; rc 1 = guard violation, attempts or
+                   free re-runs exhausted
+  green            check.sh passed: rc 0 = closed, push may proceed (prints ``MR_NOTE: …`` after
+                   a flaky pass) · 4 = commit the repair first · 1 = violation
   reset            drop the loop (a human decided to fix it by hand)
   status           print the state JSON, or "none"
   guard <base>     just the guard: rc 0 clean · 1 violations · 2 bad ref
@@ -62,6 +67,7 @@ from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 
 MAX_ATTEMPTS = 3
+MAX_FREE_RERUNS = 2
 STATE_PREFIX = "sdd-repair"
 CHECK_SCRIPT = "commands/check.sh"
 
@@ -180,12 +186,23 @@ def stale_states(states, branches):
 
 def next_step(state, worktree_tree):
     """What ``pre`` decides for an open loop: ``SKIP_CHECK`` (this exact tree already passed),
-    ``EXHAUSTED`` (no attempts left) or ``RUN_CHECK``."""
+    ``EXHAUSTED`` (no attempts left), ``RERUNS_EXHAUSTED`` (the unchanged red content was
+    already re-checked ``MAX_FREE_RERUNS`` times) or ``RUN_CHECK``."""
     if state.get("green_tree") and state["green_tree"] == worktree_tree:
         return "SKIP_CHECK"
     if state.get("attempts", 0) >= MAX_ATTEMPTS:
         return "EXHAUSTED"
+    if not counts_attempt(state, worktree_tree) and state.get("reruns", 0) >= MAX_FREE_RERUNS:
+        return "RERUNS_EXHAUSTED"
     return "RUN_CHECK"
+
+
+def flaky_note(flaky):
+    """The MR-description line for a flaky pass recorded by ``green``, or ""."""
+    if not flaky:
+        return ""
+    return ("- Flaky suite: `check.sh` failed, then passed on unchanged content "
+            "(tree {}) during the repair loop — a test is likely flaky.".format(str(flaky.get("tree", "?"))[:8]))
 
 
 # ---------------------------------------------------------------------------
@@ -394,8 +411,17 @@ def pre():
         print("✗ All {} repair attempts are used. Nothing was pushed.".format(MAX_ATTEMPTS))
         print("  Review the changes by hand; `repair.py reset` drops the loop once you have.")
         return 1
-    if step == "RUN_CHECK" and counts_attempt(state, tree):
-        state["attempts"] = state.get("attempts", 0) + 1
+    if step == "RERUNS_EXHAUSTED":
+        print("✗ check.sh was already re-run {} times on this unchanged content. Nothing was pushed.".format(
+            MAX_FREE_RERUNS))
+        print("  Change the code (that costs an attempt), or hand it to a human: `repair.py reset`.")
+        return 1
+    if step == "RUN_CHECK":
+        if counts_attempt(state, tree):
+            state["attempts"] = state.get("attempts", 0) + 1
+            state["reruns"] = 0
+        else:
+            state["reruns"] = state.get("reruns", 0) + 1
         save_state(state)
     print(step)
     return 0
@@ -420,9 +446,14 @@ def green():
     if found:
         _print_violations(found)
         return 1
+    tree = worktree_tree()
+    if tree == state.get("checked_tree") and not state.get("flaky"):
+        # The content that went red passed with no change: the suite is flaky.
+        state["flaky"] = {"tree": tree, "at": datetime.now(timezone.utc).isoformat()}
+        save_state(state)
     pending = uncommitted(tracked_changes(), untracked_files(), preexisting)
     if pending:
-        state["green_tree"] = worktree_tree()
+        state["green_tree"] = tree
         save_state(state)
         print("✓ check.sh is green after repair attempt {}, but the repair is not committed:".format(
             state.get("attempts", 0)))
@@ -435,6 +466,9 @@ def green():
     clear_state()
     _clear_pending()
     print("✓ Repair loop closed — check.sh green, guard clean.")
+    note = flaky_note(state.get("flaky"))
+    if note:
+        print("MR_NOTE: " + note)
     return 0
 
 
