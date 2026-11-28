@@ -61,10 +61,33 @@ python3 ${CLAUDE_PLUGIN_ROOT}/lib/triage.py <slug> --tier auto      # drop the o
   `triage.py` exits 2 and writes nothing when the reason is missing.
 - The forced tier drives everything downstream: `path`, `plan_required` (so the
   `/sdd:implement` plan-required gate follows it, both ways), and the
-  `/sdd:commit` high-risk auditor. The automatic tier and its reason stay in
-  `path.json` under `override` (`tier`, `reason`, `auto_tier`, `auto_why`).
-- The override is sticky: a later triage run without `--tier` (e.g. after a
-  re-draft) re-applies it. `--tier auto` returns to the automatic tier.
+  `/sdd:commit` high-risk auditor.
+- **The spec is the record.** `triage.py` appends a `## Triage` section to the
+  spec with the forced tier, the reason, and the automatic tier and its reason.
+  `/sdd:mr` publishes the spec to `docs/specs/` and the registry, so "why did
+  this skip the plan?" still has an answer after `/sdd:close` wipes
+  `.specwork/`. `path.json` mirrors it under `override` (`tier`, `reason`,
+  `auto_tier`, `auto_why`) for the gates.
+
+  ```markdown
+  ## Triage
+
+  <!-- Written by /sdd:spec --tier; remove with /sdd:spec --tier auto. Do not edit by hand. -->
+
+  - **Override**: focused
+  - **Reason**: Behavior only states the change does NOT publish to Kafka
+  - **Automatic tier**: high-risk
+  - **Automatic reason**: high-risk (async/eventing)
+  ```
+
+- Writing the section restores the spec's mtime, and the plan fingerprint
+  ignores it, so forcing the tier never marks a plan stale.
+- The override is sticky: a later triage run without `--tier` re-applies the
+  one in the spec. If the spec has no `## Triage` section (a re-drafted spec, or
+  an override recorded before it lived in the spec), the one in `path.json` is
+  re-applied and copied back into the spec. `--tier auto` removes it from both.
+- A malformed `## Triage` section (unknown tier, empty reason) is reported on
+  stderr, ignored, and left as is — re-run `--tier` to rewrite it.
 - Print the triage summary; it includes an `Override:` line with the automatic
   tier so the decision stays visible.
 

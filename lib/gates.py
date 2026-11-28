@@ -32,6 +32,15 @@ def section_text(text, heading):
     return m.group(1).strip() if m else ""
 
 
+# The spec's tier-override record, written only by triage.py (/sdd:spec --tier).
+TRIAGE_HEADING = "Triage"
+
+
+def strip_section(text, heading):
+    """``text`` without the ``## <heading>`` section (heading through the next ``## ``)."""
+    return re.sub(rf"(?ms)^## {re.escape(heading)}\b.*?(?=^## |\Z)", "", text)
+
+
 def unresolved_oqs(text):
     """Return list of unresolved OQ lines from ## Open Questions section."""
     section = section_text(text, "Open Questions")
@@ -92,11 +101,13 @@ def spec_fingerprint(slug, spec_dir=SPECWORK):
 
     Normalizes trailing whitespace and outer blanks so a no-content editor save
     (or a ``touch``) does not change the fingerprint — only real edits do.
+    The ``## Triage`` section (a tier override, not behavior) is excluded, so
+    forcing the tier never marks a plan stale.
     """
     spec_file = Path(spec_dir) / "_spec" / f"{slug}-spec.md"
     if not spec_file.exists():
         return ""
-    text = spec_file.read_text(encoding="utf-8")
+    text = strip_section(spec_file.read_text(encoding="utf-8"), TRIAGE_HEADING)
     normalized = "\n".join(line.rstrip() for line in text.splitlines()).strip()
     return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
 

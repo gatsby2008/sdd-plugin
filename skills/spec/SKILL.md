@@ -154,8 +154,9 @@ message verbatim and stop.
 what keeps `/sdd:plan` from seeing a spurious staleness bump.
 
 If the **only** argument is `--tier …` (see Step 9), this is not a no-op: skip
-Steps 3–8 and 10 — the spec is not read for integration and not rewritten, so its
-mtime and the plan's freshness are untouched — and go straight to Step 9.
+Steps 3–8 and 10 and go straight to Step 9. The spec is not read for integration;
+`triage.py` rewrites only its `## Triage` section, restores the mtime, and the
+plan fingerprint ignores that section, so the plan's freshness is untouched.
 
 ---
 
@@ -241,6 +242,9 @@ selection* below), the spec also carries UI-specific sections inserted after
 headings above are still present and unchanged, so downstream parsing is
 unaffected.
 
+**`## Triage`** (optional, always last): the record of a forced tier. Only
+`triage.py` writes or removes it (Step 9) — never draft or edit it yourself.
+
 ### Template selection (draft mode)
 
 Pick the template that matches the project stack:
@@ -311,6 +315,8 @@ Hard preservation rules (refine):
   instead of silently rewriting.
 - **Never touch `source.md`** (immutable) or regenerate `rules.json`
   (that's `/sdd:start`'s job).
+- **Keep `## Triage` verbatim and last.** It is the tier override's durable
+  record; removing it is `--tier auto`'s job, not refine's.
 
 ---
 
@@ -359,8 +365,9 @@ The path is advisory — the developer can override at any step.
 Run `triage.py <slug> --tier <level> --reason "<reason>"` (or `--tier auto` to drop
 the override). **The reason is mandatory** — ask for it (interactive) or stop and
 report it (non-interactive), never invent one; `triage.py` exits 2 and writes nothing
-without it. Semantics (what the override drives, stickiness, the `Override:` line):
-REF § Forcing the tier.
+without it. The override is recorded in the spec's `## Triage` section, so it is
+published with the spec. Semantics (what the override drives, where it lives,
+stickiness, the `Override:` line): REF § Forcing the tier.
 
 ---
 
