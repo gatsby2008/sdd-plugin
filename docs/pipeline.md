@@ -186,7 +186,7 @@ up front and the rest of the pipeline flows.
 - Creates a single commit for all accumulated changes
 - Auto-stages modified/new files from `git status` when nothing is staged
 - **Test-coverage gate (strict)**: blocks the commit if a changed production class has no matching test (Java `*Test`/`*IT`, frontend `*.test`/`*.spec`). Pure data/wiring types (DTOs, config, entities, barrels) are not flagged. Waive a genuinely untestable class — with a written reason — in `.specwork/_test/<slug>-coverage-waivers.json` (or `.sdd-coverage-waivers.json` at the repo root when standalone)
-- **Spec-conformance check (advisory)**: reports spec Behaviors (`B1`, `B2`, …) with no test tagged `spec: <slug>#B<n>` (bare `spec: B<n>` also accepted) in lines added on the branch — never blocks
+- **Spec-conformance check (advisory)**: reports spec Behaviors (`B1`, `B2`, …) with no test tagged `spec: <slug>#B<n>` (a bare `spec: B<n>` doesn't count and gets a warning to add the slug) in lines added on the branch — never blocks
 - **High-risk auditor (advisory)**: on `high-risk` pipelines only, once per distinct staged diff: stage 1 checks the diff against each spec Behavior (`sdd:spec:conformance-reviewer`, report in `_review/<slug>-spec-review.md`); stage 2 runs `/sdd:code-review`, skipped when stage 1 finds a deviation. Receipt in `_review/<slug>-audit.json` — never blocks
 - Generates a semantic commit message; user approves before commit
 

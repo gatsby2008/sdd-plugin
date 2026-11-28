@@ -137,8 +137,9 @@ It reads the Behavior ids (`**B1**`, `**B2**`, …) from the spec's `## Behavior
 section and the `spec: <slug>#B<n>` tags in test lines **added on this branch** (since the
 merge-base with `base_branch`, committed or not, plus untracked test files), then
 prints the ids no test claims. Tags in unchanged lines don't count, so older
-features' tags can't satisfy this one. A bare `spec: B<n>` (specs in flight before
-slugs) still counts; a tag naming another slug does not.
+features' tags can't satisfy this one. Neither a tag naming another slug nor a bare
+`spec: B<n>` counts — every spec has a B1, so a bare tag can't say whose it is. Bare
+tags get their own warning line asking to add the slug.
 
 - Always exits 0 — **never blocks**, in any mode. Show its one-line output above the
   commit-message proposal so the developer can add a tag or a test, or proceed.
