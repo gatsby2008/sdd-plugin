@@ -6,9 +6,11 @@ review. Each Behavior in the spec carries a stable id (``1. **B1** — …``);
 ``/sdd:implement`` tags every test it writes with the id(s) it covers, qualified
 by the spec slug (``// spec: <slug>#B1`` or ``spec: <slug>#B1, B3`` in a display
 name). Ids are only unique within one spec, so the slug keeps a tag meaningful
-after the feature closes. A bare ``spec: B1`` is still accepted and counts for
-the current spec. This module diffs the branch, collects the tags from *added*
-test lines only, and reports the Behavior ids nobody tagged.
+after the feature closes. A bare ``spec: B1`` does not count — every spec has a
+B1, so a bare tag from another feature reaching this branch would cover this
+spec's B1. It is reported as a warning to qualify instead. This module diffs the
+branch, collects the tags from *added* test lines only, and reports the
+Behavior ids nobody tagged.
 
 Tag grammar: ``spec:`` followed by comma-separated items, each ``[<slug>#]B<n>``.
 A slug applies to the bare ids that follow it in the same tag
@@ -78,12 +80,19 @@ def parse_tags(lines):
 def tags_in(lines, slug=None):
     """Behavior ids tagged in ``lines`` that count for spec ``slug``.
 
-    Bare tags always count; ``<slug>#B<n>`` counts only when the slug matches.
-    With ``slug=None`` every tag counts.
+    Only ``<slug>#B<n>`` with a matching slug counts; bare tags do not (see
+    ``bare_tags``). With ``slug=None`` every tag counts.
     """
-    want = slug.lower() if slug else None
-    return {bid for tag_slug, bid in parse_tags(lines)
-            if tag_slug is None or want is None or tag_slug == want}
+    if not slug:
+        return {bid for _, bid in parse_tags(lines)}
+    want = slug.lower()
+    return {bid for tag_slug, bid in parse_tags(lines) if tag_slug == want}
+
+
+def bare_tags(lines):
+    """Behavior ids tagged without a slug (``spec: B2``), sorted by number."""
+    ids = {bid for tag_slug, bid in parse_tags(lines) if tag_slug is None}
+    return sorted(ids, key=lambda b: int(b[1:]))
 
 
 def is_test_file(path, stack):
@@ -147,8 +156,8 @@ def _base_branch(slug):
         return ""
 
 
-def covered_ids(slug, stack):
-    """Behavior ids tagged in test lines added on this branch (committed or not)."""
+def added_test_lines(slug, stack):
+    """Test lines added on this branch (committed or not), plus untracked test files."""
     base = _base_branch(slug)
     merge_base = _git(["merge-base", base, "HEAD"]).strip() if base else ""
     diff = _git(["diff", "-U0", merge_base or "HEAD"])
@@ -162,7 +171,12 @@ def covered_ids(slug, stack):
                 lines.extend(Path(path).read_text(encoding="utf-8", errors="replace").splitlines())
             except OSError:
                 continue
-    return tags_in(lines, slug)
+    return lines
+
+
+def covered_ids(slug, stack):
+    """Behavior ids tagged ``spec: <slug>#B<n>`` in test lines added on this branch."""
+    return tags_in(added_test_lines(slug, stack), slug)
 
 
 def _detect_stack():
@@ -182,7 +196,12 @@ def check(slug):
         ids = behavior_ids(spec.read_text(encoding="utf-8"))
         if not ids:
             return 0
-        missing = uncovered(ids, covered_ids(slug, _detect_stack()))
+        lines = added_test_lines(slug, _detect_stack())
+        missing = uncovered(ids, tags_in(lines, slug))
+        bare = bare_tags(lines)
+        if bare:
+            print("⚠ Spec conformance: unqualified tag(s) `spec: {}` do not count — every spec "
+                  "has these ids; write `spec: {}#B<n>`".format(", ".join(bare), slug))
         if missing:
             print("⚠ Spec conformance: {} of {} Behavior(s) have no test tagged "
                   "`spec: {}#B<n>`: {}".format(len(missing), len(ids), slug,
