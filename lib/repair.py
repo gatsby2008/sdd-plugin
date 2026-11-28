@@ -32,6 +32,13 @@ What reads it in code:
     the ``PreToolUse(git push)`` hook blocks any push until ``green`` closed it;
   - ``green`` closes the loop only when the guard passes.
 
+A red run also leaves a ``repair_pending`` marker in the pipeline's validation
+stamp (``.specwork/_state/<slug>-validated.json``), a second place the loop's
+state does not live. Deleting or corrupting the state file would otherwise read
+as "no loop": ``green`` would return 0 without running the guard and ``record``
+would stamp HEAD. With the marker, ``record`` refuses instead and reports the
+missing state. Only ``green`` closing the loop or ``reset`` clears the marker.
+
 This raises the bar; it is not tamper-proof (``reset`` exists for humans).
 
 CLI (``python3 repair.py <cmd>``):
@@ -202,6 +209,39 @@ def current_branch():
     return _git(["rev-parse", "--abbrev-ref", "HEAD"]).strip() or "HEAD"
 
 
+def _pipeline_slug():
+    """This branch's pipeline slug (exact branch match), or "" when none."""
+    try:
+        from gates import resolve_slug_for_branch
+        return resolve_slug_for_branch(current_branch())
+    except Exception:
+        return ""
+
+
+def _mark_pending(base):
+    try:
+        import validation
+        validation.mark_repair_pending(_pipeline_slug(), base)
+    except Exception:
+        pass
+
+
+def _pending():
+    try:
+        import validation
+        return validation.repair_pending(_pipeline_slug())
+    except Exception:
+        return None
+
+
+def _clear_pending():
+    try:
+        import validation
+        validation.clear_repair_pending(_pipeline_slug())
+    except Exception:
+        pass
+
+
 def state_file():
     """One loop per branch: ``<git-dir>/sdd-repair-<branch>-<hash>.json``."""
     return Path(_git(["rev-parse", "--git-path", state_name(current_branch())]).strip())
@@ -319,6 +359,7 @@ def red():
                  "branch": current_branch(), "untracked_at_open": untracked_files(),
                  "checked_tree": worktree_tree(), "opened_at": datetime.now(timezone.utc).isoformat()}
         save_state(state)
+        _mark_pending(state["base"])
         prune_stale_states()
         print("REPAIR_BASE={}".format(state["base"]))
         print("Repair loop opened — up to {} attempts.".format(MAX_ATTEMPTS))
@@ -326,6 +367,7 @@ def red():
     state.pop("green_tree", None)
     state["checked_tree"] = worktree_tree()
     save_state(state)
+    _mark_pending(state["base"])
     used = state.get("attempts", 0)
     print("REPAIR_BASE={}".format(state["base"]))
     if used >= MAX_ATTEMPTS:
@@ -360,9 +402,18 @@ def pre():
 
 
 def green():
-    """check.sh passed. rc 0 = loop closed (or none open) · 4 = commit the repair first · 1 = violation."""
+    """check.sh passed. rc 0 = loop closed (or none open) · 4 = commit the repair first ·
+    1 = violation, or the state of a loop that went red is gone."""
     state = load_state()
     if state is None:
+        pending = _pending()
+        if pending:
+            print("✗ check.sh went red at {} (repair base {}), but the repair loop's state is gone — "
+                  "deleted or corrupted outside repair.py.".format(
+                      pending.get("at", "?"), str(pending.get("base", "?"))[:8]))
+            print("  The guard cannot vouch for this green. Review the changes since that base by hand,")
+            print("  then `repair.py reset` and re-run /sdd:mr.")
+            return 1
         return 0
     preexisting = state.get("untracked_at_open", [])
     found = guard(state["base"], preexisting)
@@ -382,6 +433,7 @@ def green():
         print("  This exact content will not be re-checked.")
         return 4
     clear_state()
+    _clear_pending()
     print("✓ Repair loop closed — check.sh green, guard clean.")
     return 0
 
@@ -415,6 +467,7 @@ def _main(argv):
             return green()
         if cmd == "reset" and len(argv) == 2:
             clear_state()
+            _clear_pending()
             print("Repair loop dropped.")
             return 0
         if cmd == "status" and len(argv) == 2:

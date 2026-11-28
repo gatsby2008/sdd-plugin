@@ -246,7 +246,9 @@ Run these steps in order. They are also the body of each Repair Loop attempt.
      (its coverage gate and conformance check apply) and re-run `/sdd:mr`. In
      non-interactive mode `/sdd:commit` continues to `/sdd:mr` on its own. The re-run
      gets `SKIP_CHECK`, so `check.sh` does not run twice on the same content.
-   - Exit 1 → the guard rejected the change: **stop, do not push**.
+   - Exit 1 → the guard rejected the change, or the loop's state is gone after a red
+     run (deleted or corrupted outside `repair.py`): **stop, do not push**. Show its
+     output; never recreate or delete loop state to get past it.
 
 On a **green** step 3, stamp the validated HEAD before pushing:
 
