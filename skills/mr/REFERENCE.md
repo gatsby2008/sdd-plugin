@@ -38,6 +38,12 @@ goes missing reads as tampering, not as "no loop". This raises the bar; it is no
 tamper-proof (a human can `reset`). State left by
 deleted branches is pruned whenever a new loop opens.
 
+**Outcome check.** `green` also compares what ran: every test the failing run(s)
+executed, per their JUnit XML reports (`lib/testrun.py`), must have executed again
+and not be skipped, and a run that stops writing reports is rejected. Only reports
+written since the run started (and after the last red) count. No reports on the
+failing run → diff guard only.
+
 The guard rejects: any change to `commands/check.sh` or to a test-runner config
 (`pytest.ini`, `conftest.py`, `jest.config.*`, `.mocharc*` …); an added line that
 excludes or deselects tests in a build file (`pyproject.toml`, `package.json`,

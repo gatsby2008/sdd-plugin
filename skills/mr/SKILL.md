@@ -207,7 +207,9 @@ for what it should contain. A template ships at
 
 Run these steps in order. They are also the body of each Repair Loop attempt.
 
-1. **Repair pre-check** — a no-op unless a repair loop is open:
+1. **Repair pre-check** — always run it right before `check.sh`: it notes when the run
+   starts (the outcome check reads only reports written after that). Otherwise a no-op
+   unless a repair loop is open:
 
    ```bash
    REPAIR_STEP="$(python3 ${CLAUDE_PLUGIN_ROOT}/lib/repair.py pre)"
@@ -249,7 +251,8 @@ Run these steps in order. They are also the body of each Repair Loop attempt.
      (its coverage gate and conformance check apply) and re-run `/sdd:mr`. In
      non-interactive mode `/sdd:commit` continues to `/sdd:mr` on its own. The re-run
      gets `SKIP_CHECK`, so `check.sh` does not run twice on the same content.
-   - Exit 1 → the guard rejected the change, or the loop's state is gone after a red
+   - Exit 1 → the guard rejected the change, a test that ran on the failing run did
+     not run again (or is now skipped), or the loop's state is gone after a red
      run (deleted or corrupted outside `repair.py`): **stop, do not push**. Show its
      output; never recreate or delete loop state to get past it.
 

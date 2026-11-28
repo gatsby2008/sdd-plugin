@@ -391,6 +391,92 @@ class TestValidationRefusesOpenRepair(RepoCase):
             self.assertEqual(validation.main(["record", "x"]), 0)
 
 
+class TestOutcomeCheck(RepoCase):
+    """A green repair must have re-run every test the failing run executed."""
+
+    def setUp(self):
+        super().setUp()
+        self._write(".gitignore", ".specwork/\nbuild/\n")
+        _git(self.tmp, "commit", "-q", "-am", "ignore build")
+
+    def _report(self, name, cases):
+        body = "".join('<testcase classname="PaymentServiceTest" name="{}">{}</testcase>'.format(
+            n, {"failed": "<failure/>", "skipped": "<skipped/>"}.get(s, "")) for n, s in cases)
+        self._write("build/test-results/test/{}.xml".format(name), "<testsuite>" + body + "</testsuite>")
+
+    def _fail_then_fix(self):
+        self._run("pre")
+        self._report("TEST-red", [("totals", "failed"), ("refunds", "passed")])
+        self._run("red")
+        self._write("app.py", "x = 2\n")
+        self.assertEqual(self._run("pre"), (0, "RUN_CHECK\n"))
+        _git(self.tmp, "commit", "-q", "-am", "fix")
+
+    def test_same_tests_rerun_is_accepted(self):
+        self._fail_then_fix()
+        self._report("TEST-green", [("totals", "passed"), ("refunds", "passed")])
+        self.assertEqual(self._run("green")[0], 0)
+
+    def test_excluded_test_is_rejected(self):
+        self._fail_then_fix()
+        self._report("TEST-green", [("refunds", "passed")])   # totals excluded somehow
+        rc, out = self._run("green")
+        self.assertEqual(rc, 1)
+        self.assertIn("did not run: PaymentServiceTest#totals", out)
+        self.assertIsNotNone(repair.load_state())             # loop stays open
+
+    def test_newly_skipped_test_is_rejected(self):
+        self._fail_then_fix()
+        self._report("TEST-green", [("totals", "skipped"), ("refunds", "passed")])
+        rc, out = self._run("green")
+        self.assertEqual(rc, 1)
+        self.assertIn("now skipped: PaymentServiceTest#totals", out)
+
+    def test_failing_runs_report_cannot_vouch_for_the_green(self):
+        self._fail_then_fix()                                 # no new report written
+        rc, out = self._run("green")
+        self.assertEqual(rc, 1)
+        self.assertIn("no test reports", out)
+
+    def test_tests_seen_on_any_red_are_required(self):
+        self._run("pre")
+        self._report("TEST-red", [("totals", "failed")])
+        self._run("red")
+        self._write("app.py", "x = (\n")                     # second red: compile error, no tests
+        self._run("pre")
+        self._run("red")
+        self._write("app.py", "x = 2\n")
+        self._run("pre")
+        _git(self.tmp, "commit", "-q", "-am", "fix")
+        self._report("TEST-green", [("refunds", "passed")])
+        self.assertEqual(self._run("green")[0], 1)
+
+    def test_no_reports_anywhere_keeps_the_diff_guard_only(self):
+        self._run("pre")
+        self._run("red")
+        self._write("app.py", "x = 2\n")
+        self._run("pre")
+        _git(self.tmp, "commit", "-q", "-am", "fix")
+        self.assertEqual(self._run("green")[0], 0)
+
+    def test_skip_check_after_commit_is_not_rechecked(self):
+        self._run("pre")
+        self._report("TEST-red", [("totals", "failed")])
+        self._run("red")
+        self._write("app.py", "x = 2\n")
+        self._run("pre")
+        self._report("TEST-green", [("totals", "passed")])
+        self.assertEqual(self._run("green")[0], 4)            # verified, uncommitted
+        _git(self.tmp, "commit", "-q", "-am", "fix")
+        self.assertEqual(self._run("pre"), (0, "SKIP_CHECK\n"))
+        self.assertEqual(self._run("green")[0], 0)            # no fresh report needed
+
+    def test_run_file_is_protected_name(self):
+        self._run("pre")
+        self.assertIn("sdd-repair-run-", str(repair.run_file()))
+        self.assertTrue(repair.run_file().is_file())
+
+
 class TestMissingStateAfterRed(RepoCase):
     """A red run leaves a marker beside the validation stamp; losing the loop's
     state afterwards must not read as "no loop" and let HEAD be stamped."""

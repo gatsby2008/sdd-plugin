@@ -179,6 +179,22 @@ What the script *should not* do:
 - Run optional/slow workflows that aren't in CI (`./gradlew dependencyUpdates`,
   Renovate scans, etc.).
 
+**Test reports (recommended).** When `check.sh` fails, `/sdd:mr` may repair the
+code and re-run it. It accepts the green only if every test that ran on the
+failing run ran again, and reads that from the JUnit XML reports the run wrote.
+That catches a test excluded by any route (a build-file line, a script edit, a
+tag) and not only the patterns the diff guard knows. Gradle and Maven write these
+reports by default (`build/test-results/`, `target/surefire-reports/`). Other
+runners need a reporter, written to a **gitignored** path (an untracked report
+would show up as part of the repair to commit):
+
+- pytest: `python3 -m pytest --junitxml=build/test-results/pytest/junit.xml`
+- jest: the `jest-junit` reporter, with its output under `build/test-results/`
+
+Any `*.xml` under a `test-results/`, `surefire-reports/` or `failsafe-reports/`
+directory, or named `TEST-*.xml` / `junit*.xml`, counts. Without reports the
+repair loop still runs, with the diff guard only.
+
 **Without `commands/check.sh`**, `/sdd:mr` falls back to asking how to validate
 on every run (the 3-option prompt: full check / scoped tests / skip). Providing
 the script removes that prompt and makes runs deterministic. `/sdd:commit`
