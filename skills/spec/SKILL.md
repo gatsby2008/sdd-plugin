@@ -53,7 +53,7 @@ of the artifacts above are missing, abort with no writes.
 | 4  | Parse `$ARGUMENTS` into input items (files, jira ticket, paste, free text) |
 | 5  | Fetch each input — read files, curl Jira via `lib/jira.sh`, capture pasted text |
 | 6  | **Draft:** write the first spec from source + template + context. **Refine:** integrate context into the current spec. |
-| 7  | Write the spec to `.specwork/_spec/<slug>-spec.md` (this bumps its mtime — downstream staleness is mtime-based) |
+| 7  | Write the spec to `.specwork/_spec/<slug>-spec.md` (a content change makes an existing plan stale — the plan carries a spec fingerprint) |
 | 8  | Append newly confirmed classes/repos/tests to `implementation-cache.json` (dedupe, append-only) |
 | 9  | **Draft:** run `triage.py <slug>` now that the spec body has real content. **Any mode with `--tier`:** run it with the override |
 | 10 | **Refine only:** check downstream staleness — `plan.md` mtime, uncommitted git changes |
@@ -322,14 +322,13 @@ Hard preservation rules (refine):
 
 ## Step 7 — Write the Spec
 
-Write the spec to `.specwork/_spec/${SLUG}-spec.md`. Every write bumps the file
-mtime — that is the signal `/sdd:plan` and `/sdd:implement` use to detect a stale
-plan. There is **no separate timestamp bump**; the mtime is the source of truth.
+Write the spec to `.specwork/_spec/${SLUG}-spec.md`. `/sdd:implement` detects a
+stale plan by comparing the spec's content with the fingerprint `/sdd:plan` stamped
+into it; plans written before fingerprinting fall back to the file mtime.
 
 In refine mode, if integration produced **no actual change** (no OQ resolved, no
 scope addition, no constraint, no warning), do **not** rewrite the file —
-preserving the original mtime is what tells `/sdd:plan` there is nothing to
-regenerate. Print the "No changes to the spec" notice from Step 11 instead.
+leaving it untouched keeps legacy (mtime-based) plans fresh too. Print the "No changes to the spec" notice from Step 11 instead.
 
 ---
 
@@ -373,7 +372,7 @@ stickiness, the `Override:` line): REF § Forcing the tier.
 
 ## Step 10 — Staleness Detection (refine mode only)
 
-**plan.md staleness (by mtime):**
+**plan.md staleness (spec fingerprint; mtime for legacy plans):**
 
 ```bash
 python3 ${CLAUDE_PLUGIN_ROOT}/lib/gates.py check-staleness <slug> && echo "PLAN_FRESH" || echo "PLAN_STALE"

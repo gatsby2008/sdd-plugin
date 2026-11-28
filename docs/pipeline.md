@@ -153,7 +153,7 @@ up front and the rest of the pipeline flows.
 - Drafts `.specwork/_plan/<slug>-plan.md` with Target Files, Approach, Risks, and Open Questions
 - Seeds `.specwork/_state/<slug>-implementation-cache.json` for downstream reuse
 - **Strict gate**: blocks if `spec.md` still has unresolved `## Open Questions`
-- **Re-run trigger**: after `/sdd:spec` (or any manual spec edit), the plan goes stale (`spec.md` mtime > `plan.md` mtime). `/sdd:implement` will block — re-run `/sdd:plan` to regenerate, or delete `plan.md` to fall back to inline discovery
+- **Re-run trigger**: after `/sdd:spec` (or any manual spec edit), the plan goes stale: the spec's content no longer matches the fingerprint `/sdd:plan` stamped into the plan (a `touch` or whitespace-only save does not count; plans without a fingerprint fall back to `spec.md` mtime > `plan.md` mtime). `/sdd:implement` will block — re-run `/sdd:plan` to regenerate, or delete `plan.md` to fall back to inline discovery
 - **When to use**: medium-to-large features (3+ files), refactors with broad blast radius, or any time you want an explicit target-file contract before implementing
 - **When to skip**: small/obvious changes (1-2 files) — `/sdd:implement` falls back to inline discovery from the spec
 - Next: `/sdd:implement`

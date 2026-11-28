@@ -62,7 +62,7 @@ rather than guessing; the two marked *(advisory)* only report and never block.
 |---|---|---|
 | **Open Questions** | `/sdd:plan`, `/sdd:implement` | Any unchecked `- [ ]` in `spec.md` (or `plan.md`) blocks the step |
 | **Plan required** | `/sdd:implement` | Only for pipelines triaged `high-risk` (`plan_required` in `_state/<slug>-path.json`): blocks until `plan.md` exists. Other tiers keep the plan optional. A tier forced with `/sdd:spec --tier <level> "<reason>"` wins, both ways; the override, its reason and the automatic tier are recorded in the spec's `## Triage` section (mirrored under `override` in `path.json`) |
-| **Plan staleness** | `/sdd:implement` | If `plan.md` exists and is older than `spec.md` (`spec.md` mtime > `plan.md` mtime — typically after `/sdd:spec` or a manual spec edit), the step blocks. Re-run `/sdd:plan`, or `rm` the plan to fall back to inline discovery |
+| **Plan staleness** | `/sdd:implement` | If `plan.md` exists and the spec's content changed since `/sdd:plan` stamped its fingerprint into the plan (typically after `/sdd:spec` or a manual spec edit), the step blocks. A `touch`, a whitespace-only save or the `## Triage` section does not count; plans written before fingerprinting fall back to `spec.md` mtime > `plan.md` mtime. Re-run `/sdd:plan`, or `rm` the plan to fall back to inline discovery |
 | **Test coverage** | `/sdd:commit` + `PreToolUse` hook | A changed production class (Java `src/main/*.java`, frontend `*.tsx/.ts`) with no matching test (`*Test`/`*IT`, `*.test`/`*.spec`) blocks the commit. DTOs, config, entities, and barrels are excluded. The only escape is a per-class waiver-with-reason in `.specwork/_test/<slug>-coverage-waivers.json` (pipeline) or `.sdd-coverage-waivers.json` (standalone) |
 | **Spec conformance** *(advisory)* | `/sdd:commit` | Lists spec Behaviors (`**B1**`, `**B2**`, … in `## Behavior`) that no test tags with `spec: <slug>#B<n>` (or a bare `spec: B<n>`) in lines added on the branch. A tag naming another slug doesn't count. Never blocks; silent for specs without ids. Deterministic grep (`lib/conformance.py`) — no LLM review |
 | **High-risk auditor** *(advisory)* | `/sdd:commit` | Only for pipelines triaged `high-risk`, once per distinct staged diff, in two stages. Stage 1: the `sdd:spec:conformance-reviewer` agent reads the spec against the diff and marks each Behavior met / not met / unverifiable (`_review/<slug>-spec-review.md`) — what the tag grep above cannot see. Stage 2: `/sdd:code-review` (report-only), skipped when stage 1 finds a deviation. One receipt (`_review/<slug>-audit.json`: diff fingerprint + verdict + per-stage results). Never blocks; other tiers pay no extra tokens |
@@ -305,7 +305,7 @@ Then re-spec from the preserved state:
 
 ```bash
 /sdd:spec <correction / new context>   # refine the spec (resolve/append Open Questions)
-/sdd:plan                              # re-run: spec is now newer than plan (stale gate)
+/sdd:plan                              # re-run: spec content changed since the plan (stale gate)
 /sdd:implement
 ```
 
