@@ -35,6 +35,13 @@ What reads it in code:
     the ``PreToolUse(git push)`` hook blocks any push until ``green`` closed it;
   - ``green`` closes the loop only when the guard passes.
 
+The guard checks the diff's shape; the outcome check (``lib/testrun.py``) checks
+what ran. ``pre`` notes when each check.sh run starts; each red run folds the
+tests its JUnit XML reports show as executed into ``ran``; ``green`` then
+requires every one of them to have executed again — so a test excluded by any
+route (a build-file line, a script, a tag) shows up as missing. Projects whose
+check.sh writes no reports get the diff guard only.
+
 A red run also leaves a ``repair_pending`` marker in the pipeline's validation
 stamp (``.specwork/_state/<slug>-validated.json``), a second place the loop's
 state does not live. Deleting or corrupting the state file would otherwise read
@@ -63,6 +70,7 @@ import shlex
 import subprocess
 import sys
 import tempfile
+import time
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 
@@ -264,6 +272,57 @@ def state_file():
     return Path(_git(["rev-parse", "--git-path", state_name(current_branch())]).strip())
 
 
+def run_file():
+    """When the current check.sh run started: ``<git-dir>/sdd-repair-run-<branch>-<hash>.json``."""
+    name = state_name(current_branch()).replace(STATE_PREFIX + "-", STATE_PREFIX + "-run-", 1)
+    return Path(_git(["rev-parse", "--git-path", name]).strip())
+
+
+def mark_run_start():
+    """Note that check.sh is about to run (best effort; read by ``red`` and ``green``)."""
+    try:
+        run_file().write_text(json.dumps({"branch": current_branch(), "started_at": time.time()}) + "\n",
+                              encoding="utf-8")
+    except (OSError, subprocess.CalledProcessError):
+        pass
+
+
+def run_started_at():
+    try:
+        return float(json.loads(run_file().read_text(encoding="utf-8")).get("started_at"))
+    except (OSError, ValueError, TypeError, subprocess.CalledProcessError):
+        return None
+
+
+def repo_root():
+    return _git(["rev-parse", "--show-toplevel"]).strip() or "."
+
+
+def outcome_since(state):
+    """Reports count from this run's start (whole second, for coarse mtimes), never from before the last red."""
+    started = run_started_at()
+    floor = int(started) if started is not None else 0
+    return max(floor, state.get("last_red_at", 0))
+
+
+def record_red_outcome(state):
+    """Fold the failing run's executed tests into ``state`` (in place)."""
+    import testrun
+    started = run_started_at()
+    if started is None:
+        return
+    results, count = testrun.collect(repo_root(), max(int(started), state.get("last_red_at", 0)))
+    state["ran"] = testrun.merge_ran(state.get("ran", {}), results)
+    state["reports_seen"] = bool(state.get("reports_seen")) or count > 0
+
+
+def outcome_violations(state):
+    """What the green run failed to re-run, per the JUnit reports (see ``testrun.compare``)."""
+    import testrun
+    current, count = testrun.collect(repo_root(), outcome_since(state))
+    return testrun.compare(state.get("ran", {}), bool(state.get("reports_seen")), current, count)
+
+
 def prune_stale_states():
     """Delete loop state left behind by deleted branches. Best effort."""
     try:
@@ -375,6 +434,8 @@ def red():
         state = {"base": _git(["rev-parse", "HEAD"]).strip(), "attempts": 0,
                  "branch": current_branch(), "untracked_at_open": untracked_files(),
                  "checked_tree": worktree_tree(), "opened_at": datetime.now(timezone.utc).isoformat()}
+        record_red_outcome(state)
+        state["last_red_at"] = time.time()
         save_state(state)
         _mark_pending(state["base"])
         prune_stale_states()
@@ -383,6 +444,8 @@ def red():
         return 0
     state.pop("green_tree", None)
     state["checked_tree"] = worktree_tree()
+    record_red_outcome(state)
+    state["last_red_at"] = time.time()
     save_state(state)
     _mark_pending(state["base"])
     used = state.get("attempts", 0)
@@ -397,6 +460,7 @@ def red():
 
 def pre():
     """Before running check.sh. Prints NONE | RUN_CHECK | SKIP_CHECK; rc 1 on a violation or exhausted loop."""
+    mark_run_start()
     state = load_state()
     if state is None:
         print("NONE")
@@ -447,6 +511,11 @@ def green():
         _print_violations(found)
         return 1
     tree = worktree_tree()
+    if state.get("green_tree") != tree:
+        found = outcome_violations(state)
+        if found:
+            _print_violations(found)
+            return 1
     if tree == state.get("checked_tree") and not state.get("flaky"):
         # The content that went red passed with no change: the suite is flaky.
         state["flaky"] = {"tree": tree, "at": datetime.now(timezone.utc).isoformat()}

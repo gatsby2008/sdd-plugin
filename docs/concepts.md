@@ -103,6 +103,10 @@ excludes tests in a build file (`pyproject.toml`, `package.json`, `pom.xml` …)
 any removed or modified line in an existing test file, a deleted or renamed test
 file, and any added skip/disable/focus marker (`@Disabled`, `skipif`,
 `assumeTrue(`, `it.only(` …). New tests and new assertions are allowed. Files that were already untracked when the loop opened are left out.
+On top of that shape check, `green` checks the outcome: every test the failing
+run executed, per its JUnit XML reports, must execute again and not be skipped
+(`lib/testrun.py`; see setup §5 for runners that need a reporter). An exclusion
+written in a way the guard doesn't know still shows up as a missing test.
 
 The enforcement point is the validation stamp: `validation.py record` refuses to
 stamp HEAD while a loop is open, and only `repair.py green` — which re-runs the
