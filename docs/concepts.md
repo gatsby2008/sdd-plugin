@@ -107,8 +107,15 @@ file, and any added skip/disable/focus marker (`@Disabled`, `skipif`,
 The enforcement point is the validation stamp: `validation.py record` refuses to
 stamp HEAD while a loop is open, and only `repair.py green` — which re-runs the
 guard — closes it. So the push-gate hook blocks every push, a raw `git push`
-included, until the loop ends green and clean. It raises the bar rather than
-being tamper-proof: a human can drop the loop with `repair.py reset`. The guard
+included, until the loop ends green and clean. Re-checking unchanged content is
+free but capped at two re-runs, and a pass on unchanged content is reported as a
+flaky suite in the MR description. A red run also leaves a `repair_pending` marker
+in the validation stamp, so loop state that goes missing blocks the stamp instead
+of reading as "no loop". The `PreToolUse` hook `hooks/repair-state-guard.sh`
+denies Edit/Write and Bash calls that write the loop state or the stamp, except
+through `repair.py` / `validation.py`. It raises the bar rather than being
+tamper-proof: the hook matches command text, and a human can drop the loop with
+`repair.py reset`. The guard
 cannot see production code that special-cases the failing test's inputs; the
 skill forbids it, but that part rests on the agent.
 
