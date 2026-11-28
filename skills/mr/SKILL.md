@@ -349,6 +349,15 @@ Testing:
 
 Avoid long narrative descriptions unless explicitly requested.
 
+**Triage override** (pipeline mode): when the spec's tier was forced with
+`/sdd:spec --tier`, the reviewer should see it — it can mean the plan or the
+high-risk audit was skipped. Get the line deterministically and add it verbatim as
+the last `Summary:` bullet; it prints nothing when there is no override:
+
+```bash
+[ -n "$SLUG" ] && python3 ${CLAUDE_PLUGIN_ROOT}/lib/triage.py "$SLUG" --mr-note
+```
+
 ---
 
 ## Rules
