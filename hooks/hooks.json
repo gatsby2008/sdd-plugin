@@ -25,6 +25,11 @@
           {
             "type": "command",
             "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/push-gate.sh\""
+          },
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/repair-state-guard.sh\"",
+            "timeout": 5000
           }
         ]
       },
@@ -34,6 +39,11 @@
           {
             "type": "command",
             "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/branch-mismatch-warn.sh\"",
+            "timeout": 5000
+          },
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/repair-state-guard.sh\"",
             "timeout": 5000
           }
         ]
