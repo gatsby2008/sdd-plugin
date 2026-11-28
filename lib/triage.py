@@ -14,6 +14,15 @@ drives everything downstream (path, plan_required, the high-risk auditor); the
 automatic result is kept under ``override`` for traceability. An override is
 sticky: re-running triage without --tier re-applies it. ``--tier auto`` drops it.
 
+The override's source of truth is a ``## Triage`` section at the end of the
+spec, written and removed only by this script. The spec is what /sdd:mr
+publishes to docs/specs/ and the registry, so the reason outlives /sdd:close,
+which wipes path.json. path.json mirrors it for the gates. A pipeline whose
+override exists only in path.json (written before this, or a re-drafted spec)
+has it copied back into the spec on the next run. Writing the section restores
+the spec's mtime, and gates.spec_fingerprint ignores it, so an override never
+marks a plan stale.
+
 Standalone:
   python3 triage.py <slug>                 # reads .specwork/_spec/<slug>-spec.md
   python3 triage.py <slug> --spec-dir DIR  # custom .specwork root
@@ -22,12 +31,13 @@ Standalone:
 """
 import argparse
 import json
+import os
 import re
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from gates import risk_signals, section_text
+from gates import TRIAGE_HEADING, risk_signals, section_text, strip_section
 
 # Canonical layers, ordered shallow→deep. Each entry: (name, trigger regex).
 LAYERS = [
@@ -166,6 +176,60 @@ def read_override(path_json):
     return None
 
 
+TRIAGE_NOTE = "<!-- Written by /sdd:spec --tier; remove with /sdd:spec --tier auto. Do not edit by hand. -->"
+
+
+def render_triage_section(override):
+    """The spec's ``## Triage`` section for an override block."""
+    reason = " ".join(override["reason"].split())
+    auto_why = " ".join(str(override.get("auto_why", "")).split())
+    return (
+        f"## {TRIAGE_HEADING}\n\n"
+        f"{TRIAGE_NOTE}\n\n"
+        f"- **Override**: {override['tier']}\n"
+        f"- **Reason**: {reason}\n"
+        f"- **Automatic tier**: {override.get('auto_tier', '')}\n"
+        f"- **Automatic reason**: {auto_why}\n"
+    )
+
+
+def read_spec_override(text):
+    """Parse the spec's ``## Triage`` section.
+
+    Returns ``(present, override)``: ``present`` is whether the section exists;
+    ``override`` is ``{"tier", "reason"}`` or None when absent or malformed.
+    """
+    if not re.search(rf"(?m)^## {re.escape(TRIAGE_HEADING)}\b", text):
+        return False, None
+    body = section_text(text, TRIAGE_HEADING)
+    tier = re.search(r"(?m)^- \*\*Override\*\*:\s*(\S+)\s*$", body)
+    reason = re.search(r"(?m)^- \*\*Reason\*\*:\s*(.*?)\s*$", body)
+    if tier and reason and tier.group(1) in PATHS and reason.group(1):
+        return True, {"tier": tier.group(1), "reason": reason.group(1)}
+    return True, None
+
+
+def write_spec_triage(spec_path, override):
+    """Put (``override``) or remove (None) the spec's ``## Triage`` section.
+
+    Writes only when the text changes, and restores the spec's mtime so the
+    legacy mtime staleness check does not see an edit.
+    """
+    text = spec_path.read_text(encoding="utf-8")
+    present, _ = read_spec_override(text)
+    if not override and not present:
+        return
+    body = strip_section(text, TRIAGE_HEADING).rstrip("\n")
+    new = body + "\n"
+    if override:
+        new = body + "\n\n" + render_triage_section(override)
+    if new == text:
+        return
+    st = spec_path.stat()
+    spec_path.write_text(new, encoding="utf-8")
+    os.utime(spec_path, ns=(st.st_atime_ns, st.st_mtime_ns))
+
+
 def build_path_json(slug, classification):
     return {"schema_version": 1, "id": slug, **classification}
 
@@ -210,17 +274,31 @@ def main(argv=None):
         return 1
 
     text = spec_path.read_text(encoding="utf-8")
-    # Classify on Summary + Behavior when present; fall back to full spec.
+    # Classify on Summary + Behavior when present; fall back to full spec,
+    # minus the Triage section (its reason would feed the keyword match).
     scoped = "\n\n".join(filter(None, [section_text(text, "Summary"), section_text(text, "Behavior")]))
-    classification = classify(scoped or text)
+    classification = classify(scoped or strip_section(text, TRIAGE_HEADING))
 
     out = Path(args.spec_dir) / "_state" / f"{args.slug}-path.json"
+    malformed = False
     if args.tier and args.tier != "auto":
         classification = apply_override(classification, args.tier, args.reason)
     elif not args.tier:
-        previous = read_override(out)
+        # The spec is the source of truth; path.json is the fallback for an
+        # override recorded before it lived in the spec (or a re-drafted spec).
+        present, previous = read_spec_override(text)
+        malformed = present and not previous
+        if malformed:
+            print(f"warning: ignoring malformed ## {TRIAGE_HEADING} section in {spec_path}; "
+                  "re-run with --tier <level> --reason \"...\" or --tier auto", file=sys.stderr)
+        elif not present:
+            previous = read_override(out)
         if previous:
             classification = apply_override(classification, previous["tier"], previous["reason"])
+    # Keep the spec's Triage section in step with the result; a malformed one
+    # is left for the user to fix, not overwritten.
+    if not malformed:
+        write_spec_triage(spec_path, classification.get("override"))
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(build_path_json(args.slug, classification), indent=2) + "\n", encoding="utf-8")
 
