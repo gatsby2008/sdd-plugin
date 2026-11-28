@@ -135,6 +135,17 @@ class TestNextStep(unittest.TestCase):
     def test_run_check(self):
         self.assertEqual(repair.next_step({"attempts": 2, "green_tree": "t0"}, "t1"), "RUN_CHECK")
 
+    def test_free_reruns_are_capped_on_unchanged_content(self):
+        state = {"attempts": 0, "checked_tree": "t1", "reruns": repair.MAX_FREE_RERUNS}
+        self.assertEqual(repair.next_step(state, "t1"), "RERUNS_EXHAUSTED")
+        self.assertEqual(repair.next_step(state, "t2"), "RUN_CHECK")  # an edit is a new attempt
+        state["reruns"] = repair.MAX_FREE_RERUNS - 1
+        self.assertEqual(repair.next_step(state, "t1"), "RUN_CHECK")
+
+    def test_flaky_note(self):
+        self.assertEqual(repair.flaky_note(None), "")
+        self.assertIn("tree abcdef12", repair.flaky_note({"tree": "abcdef1234"}))
+
 
 class RepoCase(unittest.TestCase):
     def setUp(self):
@@ -300,6 +311,47 @@ class TestLoop(RepoCase):
         self._run("red")
         self._run("pre")
         self.assertEqual(self._state()["attempts"], 1)
+
+    def test_free_reruns_stop_after_the_cap(self):
+        self._run("red")
+        for _ in range(repair.MAX_FREE_RERUNS):
+            self.assertEqual(self._run("pre"), (0, "RUN_CHECK\n"))
+            self._run("red")
+        rc, out = self._run("pre")
+        self.assertEqual(rc, 1)
+        self.assertIn("re-run {} times".format(repair.MAX_FREE_RERUNS), out)
+        self.assertEqual(self._state()["attempts"], 0)
+        self._write("app.py", "x = 2\n")                 # an edit unlocks it, at a cost
+        self.assertEqual(self._run("pre"), (0, "RUN_CHECK\n"))
+        self.assertEqual(self._state()["attempts"], 1)
+        self.assertEqual(self._state()["reruns"], 0)
+
+    def test_pass_on_unchanged_content_is_reported_as_flaky(self):
+        self._run("red")
+        self._run("pre")                                   # re-run, no edit
+        rc, out = self._run("green")
+        self.assertEqual(rc, 0)
+        self.assertIn("MR_NOTE: - Flaky suite:", out)
+
+    def test_real_fix_is_not_flaky(self):
+        self._run("red")
+        self._write("app.py", "x = 2\n")
+        self._run("pre")
+        _git(self.tmp, "commit", "-q", "-am", "fix")
+        rc, out = self._run("green")
+        self.assertEqual(rc, 0)
+        self.assertNotIn("MR_NOTE", out)
+
+    def test_flaky_note_survives_the_commit_round_trip(self):
+        self._write("app.py", "x = 2\n")                 # uncommitted when check.sh went red
+        self._run("red")
+        self._run("pre")
+        self.assertEqual(self._run("green")[0], 4)
+        _git(self.tmp, "commit", "-q", "-am", "wip")
+        self.assertEqual(self._run("pre"), (0, "SKIP_CHECK\n"))
+        rc, out = self._run("green")
+        self.assertEqual(rc, 0)
+        self.assertIn("MR_NOTE: - Flaky suite:", out)
 
     def test_loop_is_per_branch(self):
         self._run("red")

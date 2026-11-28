@@ -214,7 +214,8 @@ Run these steps in order. They are also the body of each Repair Loop attempt.
    ```
 
    Non-zero exit → **stop, do not push**, show its output (the guard rejected the
-   change, or all 3 attempts are used). Otherwise `REPAIR_STEP` is `NONE` or
+   change, all 3 attempts are used, or unchanged content was already re-run twice —
+   re-running without an edit is free, but capped). Otherwise `REPAIR_STEP` is `NONE` or
    `RUN_CHECK` (run step 2) or `SKIP_CHECK` (this exact content already passed
    `check.sh` — skip to step 3).
 
@@ -239,7 +240,9 @@ Run these steps in order. They are also the body of each Repair Loop attempt.
    python3 ${CLAUDE_PLUGIN_ROOT}/lib/repair.py green
    ```
 
-   - Exit 0 → no loop, or loop closed: stamp and push (below).
+   - Exit 0 → no loop, or loop closed: stamp and push (below). If it printed a
+     `MR_NOTE: <line>` (a flaky pass: red, then green with no change), add `<line>`
+     verbatim as a `Summary:` bullet of the MR description.
    - Exit 4 → the repair is green but uncommitted. It lists the paths to commit —
      new files included — and the exact `git add -- <paths>` to stage them (run it:
      untracked files are not picked up otherwise). Then commit with `/sdd:commit`

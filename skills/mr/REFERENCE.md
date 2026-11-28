@@ -30,9 +30,12 @@ A bounded loop against `check.sh`: fix the code, re-check, at most **3 attempts*
 holds the loop in code: its state lives in the git dir, one file per branch
 (`.git/sdd-repair-<branch>-<hash>.json`, never committed); `pre` re-runs the guard
 and counts every attempt whose content changed (re-checking the same red content is
-free), and `validation.py record` refuses to stamp HEAD while the loop is open —
+free, at most twice in a row — then it stops; and a pass on that unchanged content is
+reported as a flaky suite in the MR description), and `validation.py record` refuses to stamp HEAD while the loop is open —
 so the push hook blocks any push, a raw `git push` included, until `green` closed it.
-This raises the bar; it is not tamper-proof (a human can `reset`). State left by
+A red run also leaves a marker beside the validation stamp, so loop state that
+goes missing reads as tampering, not as "no loop". This raises the bar; it is not
+tamper-proof (a human can `reset`). State left by
 deleted branches is pruned whenever a new loop opens.
 
 The guard rejects: any change to `commands/check.sh` or to a test-runner config
@@ -82,10 +85,10 @@ post-rebase failure (Branch Sync Check) — those keep their current behavior.
    not a repair.
 3. Re-run SKILL.md § Pre-Push Validation from step 1. Its `pre` step runs
    the guard and counts the attempt (unchanged content costs no attempt, but `check.sh`
-   still re-runs in full — do not re-run just to read the output again); it ends red (next attempt, or exhausted) or green
+   still re-runs in full and only twice in a row — do not re-run just to read the output again); it ends red (next attempt, or exhausted) or green
    (commit, then push).
 
-**Stopped** (guard rejection or exhausted) → do not push; report the reason and the last
+**Stopped** (guard rejection, attempts or free re-runs exhausted, or loop state gone) → do not push; report the reason and the last
 failure. The attempts' changes stay in the working tree for the user (`/sdd:undo`
 discards them; `repair.py reset` drops the loop once a human has reviewed them).
 
