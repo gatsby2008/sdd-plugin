@@ -332,11 +332,6 @@ Open Questions mode. It does not affect `/sdd:whatnext`, `/sdd:state`, or any ot
 pipeline skill. It can be run at any point: before implementation, during, or
 after merging. It writes only `docs/adr/` in the working tree and never commits.
 
-**ADRs from before this layout** live in the docs-registry at
-`$CLAUDE_DOC_HOME/adr-registry/<service>/`. `/sdd:ask` still reads them there; to move
-them into their repos, see `docs/doc-overview.md` § "Moving ADRs and specs into the
-service repos".
-
 ---
 
 ## Related Skills

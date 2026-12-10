@@ -5,7 +5,7 @@ A bundle of six skills that together form a documentation and cross-service arch
 - **Per-change documents live in the service repo**, next to the code they explain: **ADRs** in `docs/adr/` (`/sdd:doc-adr`) and **feature specs** in `docs/specs/` (`/sdd:mr`, or `/sdd:doc-spec` outside the pipeline). They are reviewed in the MR that ships the change, versioned with its code, and visible to anyone who clones the repo.
 - **Cross-service documents live in the docs-registry** (`$CLAUDE_DOC_HOME`): **service catalogs** (`/sdd:doc-catalog`) and **investigations** (`/sdd:doc-investigation`). A catalog is the living description of a service — what it exposes, what it calls, what it owns — and ends with a **Decisions & Specs** index of that repo's ADRs and specs: one line each, with its path in the repo. The registry never copies them.
 
-**`/sdd:ask`** answers with one query over the registry: catalogs (and through their index, the ADRs and specs of every service), investigations, and any ADRs/specs still in the legacy registries. **`/sdd:doc-ingest`** adds an optional second knowledge layer (see *Two-layer vault* below).
+**`/sdd:ask`** answers with one query over the registry: catalogs (and through their index, the ADRs and specs of every service), investigations, and the ADRs and specs of the repo you are in. **`/sdd:doc-ingest`** adds an optional second knowledge layer (see *Two-layer vault* below).
 
 ## Members
 
@@ -35,7 +35,6 @@ When `$CLAUDE_DOC_HOME` is a **two-layer knowledge vault** (Karpathy's "LLM Know
 $CLAUDE_DOC_HOME (raw/)  ──/sdd:doc-ingest──►  ../wiki/  ──/sdd:ask navigates──►  answer (grounded in raw/)
   service-catalog/                              entities/ concepts/ sources/
   investigation-registry/                       + indexes + log.md
-  (adr-registry/ spec-registry/: legacy)
 ```
 
 - `raw/` is always current (the `doc-*` commands write it directly).
@@ -80,7 +79,6 @@ All registry skills resolve their path from a single environment variable:
 REGISTRY_HOME="${CLAUDE_DOC_HOME:-$HOME/.claude}"
 # service-catalog        → $REGISTRY_HOME/service-catalog/
 # investigation-registry → $REGISTRY_HOME/investigation-registry/
-# adr-registry, spec-registry → legacy, read-only (see below)
 ```
 
 | `CLAUDE_DOC_HOME` | Resolves to | Use case |
@@ -89,37 +87,6 @@ REGISTRY_HOME="${CLAUDE_DOC_HOME:-$HOME/.claude}"
 | `~/repos/docs-registry` (any path) | `~/repos/docs-registry/service-catalog/`, `~/repos/docs-registry/investigation-registry/` | Team-shared registry — e.g., a cloned GitLab repo committed and pulled by the whole team. |
 
 All registries always move together — there is no per-skill override. ADRs and specs do not depend on this variable: they are always in the repo.
-
-## Moving ADRs and specs into the service repos
-
-Before this layout, `/sdd:doc-adr` wrote ADRs only to `$CLAUDE_DOC_HOME/adr-registry/<service>/`, and `/sdd:mr` / `/sdd:doc-spec` also copied specs to `$CLAUDE_DOC_HOME/spec-registry/<service>/`. `/sdd:ask` still reads both folders, so nothing breaks if you leave them. To move them, once per service — by hand, because only you know which repo and branch each one belongs to:
-
-```bash
-REG="${CLAUDE_DOC_HOME:-$HOME/.claude}"
-SERVICE=leads-service                        # the registry key of this repo
-cd ~/repos/leads-service && git switch -c docs/move-adrs-and-specs
-
-# 1. See what there is
-ls "$REG/adr-registry/$SERVICE" "$REG/spec-registry/$SERVICE" 2>/dev/null
-
-# 2. ADRs: the registry was their only copy — move them in
-mkdir -p docs/adr && cp "$REG/adr-registry/$SERVICE"/*.md docs/adr/
-
-# 3. Specs: /sdd:mr already committed most of them to docs/specs/ — copy only the
-#    missing ones, and diff any name that exists in both before choosing one
-mkdir -p docs/specs
-for f in "$REG/spec-registry/$SERVICE"/*-spec.md; do
-  [ -e "docs/specs/$(basename "$f")" ] || cp "$f" docs/specs/
-done
-
-# 4. Review, commit, open an MR — then, after it merges:
-/sdd:doc-catalog                             # rebuilds the Decisions & Specs index
-
-# 5. Only after every service is moved, retire the legacy folders
-rm -rf "$REG/adr-registry/$SERVICE" "$REG/spec-registry/$SERVICE"
-```
-
-ADR numbers stay as they are: the counter now scans `docs/adr/`, so new ADRs continue after the highest moved number.
 
 ## Team-shared registry (optional)
 
@@ -141,7 +108,7 @@ source ~/.zshenv
 
 ### Migrating existing local data (one-time)
 
-If you already have registries under `~/.claude/`, copy them into the new registry (the skills do not auto-migrate). Move ADRs and specs into their repos instead (see above):
+If you already have registries under `~/.claude/`, copy them into the new registry (the skills do not auto-migrate). ADRs and specs don't belong there: they live in each repo, and `/sdd:ask` ignores copies left in a registry.
 
 ```bash
 # Copy (safer than mv until you confirm the new flow works)

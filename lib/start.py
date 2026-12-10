@@ -199,13 +199,32 @@ def _extract_rules(text):
     return rules
 
 
+# The starter rules file. Earlier versions copied it into projects that had no
+# rules, so its Java examples became hard constraints of any project.
+RULES_TEMPLATE = Path(__file__).resolve().parent.parent / "templates" / "service-rules.md"
+
+
+def _is_placeholder(rule):
+    """A fill-me-in line of the template: ``_(Add …)_`` or ``(verified <date>)``."""
+    return rule.startswith("_(") or "(verified <date>)" in rule
+
+
 def build_rules(slug, rule_sources):
     global_rules = []
     sources = []
+    template = RULES_TEMPLATE.read_text(encoding="utf-8").strip() if RULES_TEMPLATE.is_file() else None
 
     for p in _iter_rule_files(rule_sources):
+        text = p.read_text(encoding="utf-8")
+        if text.strip() == template:
+            print(
+                f"WARNING: {p} is the unedited starter template, so it was not read as rules. "
+                f"Fill it in or delete it — Claude Code still loads it into every session.",
+                file=sys.stderr,
+            )
+            continue
         sources.append(str(p))
-        global_rules.extend(_extract_rules(p.read_text(encoding="utf-8")))
+        global_rules.extend(r for r in _extract_rules(text) if not _is_placeholder(r))
 
     # Dedupe while preserving order
     seen = set()
@@ -231,35 +250,6 @@ def build_rules(slug, rule_sources):
         "global_rules": global_rules_deduped[:MAX_GLOBAL_RULES],
         "service_rules": [],
     }
-
-
-def scaffold_rules_if_missing(
-    template_path, rules_dir=".claude/rules", legacy_file=".claude/service-rules.md"
-):
-    """Create a starter rules file from a template, only when none exists yet.
-
-    "None exists" means: no legacy single ``.claude/service-rules.md`` AND no
-    ``*.md`` under ``.claude/rules/``. When that holds, copy ``template_path`` to
-    ``<rules_dir>/service-rules.md``; otherwise leave existing rules untouched
-    (never overwrite). Keeping this decision in code — rather than SKILL.md prose
-    the model executes — makes it deterministic and testable.
-
-    Returns a status dict: ``{scaffolded: bool, path: str|None, reason: str}``.
-    """
-    rules_dir_p = Path(rules_dir)
-    has_legacy = Path(legacy_file).is_file()
-    has_dir_rules = rules_dir_p.is_dir() and any(rules_dir_p.glob("*.md"))
-    if has_legacy or has_dir_rules:
-        return {"scaffolded": False, "path": None, "reason": "rules already present"}
-
-    template = Path(template_path)
-    if not template.is_file():
-        return {"scaffolded": False, "path": None, "reason": f"template not found: {template_path}"}
-
-    rules_dir_p.mkdir(parents=True, exist_ok=True)
-    target = rules_dir_p / "service-rules.md"
-    target.write_text(template.read_text(encoding="utf-8"), encoding="utf-8")
-    return {"scaffolded": True, "path": str(target), "reason": "no existing rules; scaffolded from template"}
 
 
 def build_cache(slug):
@@ -354,13 +344,6 @@ def main():
     parser.add_argument("--spec-dir", default=".specwork")
     parser.add_argument("--rules", nargs="*", default=[])
     parser.add_argument(
-        "--scaffold-rules-template",
-        default="",
-        help="If set and the project has no rules yet (.claude/service-rules.md or "
-        ".claude/rules/*.md), scaffold .claude/rules/service-rules.md from this template path. "
-        "Never overwrites existing rules.",
-    )
-    parser.add_argument(
         "--source-body",
         default="",
         help="Inline free-text body for source.md. Use this instead of "
@@ -401,13 +384,6 @@ def main():
     state = build_state(args.slug, args.ticket, args.input_type, args.branch, args.base_branch, args.spec_dir, args.non_interactive)
     state_path = spec_dir / "_state" / f"{args.slug}-state.json"
     state_path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
-
-    # 1.5 Scaffold a starter rules file when the project has none yet (optional).
-    scaffold = {"scaffolded": False, "path": None, "reason": "not requested"}
-    if args.scaffold_rules_template:
-        scaffold = scaffold_rules_if_missing(args.scaffold_rules_template)
-        if scaffold["scaffolded"]:
-            print(f"Scaffolded {scaffold['path']} from template", file=sys.stderr)
 
     # 2. Rules
     rules = build_rules(args.slug, args.rules)
@@ -457,7 +433,6 @@ def main():
         "spec_file": state["spec_file"],
         "spec_created": False,
         "gitignore": gitignore,
-        "rules_scaffold": scaffold,
     }
     print(json.dumps(result, indent=2))
 

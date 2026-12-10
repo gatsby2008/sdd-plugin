@@ -124,15 +124,23 @@ If the working tree is dirty:
 Uncommitted changes detected.
 
   p) Pause — save everything (code + specwork) via pause, then close
-  d) Discard all changes and continue close
+  d) Discard all changes (rules under .claude/ are kept) and continue close
   q) Quit — handle changes manually
 ```
 
 | Choice | Action |
 |--------|--------|
 | **p** | `git add -A && git add -f .specwork/ && git stash push -m "pause: $CURRENT_BRANCH"` — stashes code + specwork, then proceeds |
-| **d** | `git restore . && git clean -fd` — discards tracked + untracked changes, then proceeds |
+| **d** | Runs the command below — discards tracked + untracked changes **except the project's rules**, then proceeds |
 | **q** | Abort, leave everything as-is |
+
+For **d**, run exactly this. An uncommitted rule — a hand-written one, or one an earlier
+close promoted — is knowledge about the service, not leftover implementation:
+
+```bash
+git restore -- . ':(exclude).claude/rules' ':(exclude).claude/service-rules.md' \
+  && git clean -fd --exclude=/.claude/rules --exclude=/.claude/service-rules.md
+```
 
 If the working tree is clean, skip this step.
 

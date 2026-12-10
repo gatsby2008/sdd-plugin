@@ -46,7 +46,7 @@ Do not create for:
 
 ## State
 
-- Service invariants: `.claude/service-rules.md`
+- Service invariants: `.claude/rules/`
 - Feature state: `.specwork/`
 - Prefer `.specwork/_state/*.json`
 

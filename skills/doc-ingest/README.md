@@ -11,7 +11,6 @@ Knowledge Bases"):
 raw/  (source of truth)          wiki/  (compiled, interconnected)
   service-catalog/  ── ingest ──►  entities/   concepts/   sources/
   investigation-registry/          with [[backlinks]] + indexes + log.md
-  adr-registry/ spec-registry/  (legacy, until moved into the repos)
   + hand-added sources
 ```
 

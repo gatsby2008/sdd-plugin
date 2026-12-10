@@ -1,4 +1,6 @@
 import importlib.util
+import contextlib
+import io
 import json
 import os
 import sys
@@ -475,44 +477,40 @@ class TestBuildRules(unittest.TestCase):
         self.assertEqual(err.getvalue(), "")
 
 
-class TestScaffoldRulesIfMissing(unittest.TestCase):
+class TestTemplateIsNotARule(unittest.TestCase):
+    """The starter template's Java examples must not constrain a project."""
+
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.tmp = Path(self._tmp.name)
-        self._cwd = os.getcwd()
-        os.chdir(self.tmp)
         self.addCleanup(self._tmp.cleanup)
-        self.addCleanup(lambda: os.chdir(self._cwd))
-        self.template = self.tmp / "template.md"
-        self.template.write_text("# Service Rules\n\n- starter.\n", encoding="utf-8")
+        self.rules = self.tmp / "service-rules.md"
+        self.template = _start.RULES_TEMPLATE.read_text(encoding="utf-8")
 
-    def test_scaffolds_when_nothing_exists(self):
-        result = _start.scaffold_rules_if_missing(str(self.template))
-        self.assertTrue(result["scaffolded"])
-        target = self.tmp / ".claude" / "rules" / "service-rules.md"
-        self.assertTrue(target.exists())
-        self.assertIn("starter.", target.read_text())
+    def test_unedited_template_is_skipped_with_a_warning(self):
+        self.rules.write_text(self.template, encoding="utf-8")
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            result = _start.build_rules("slug", [str(self.rules)])
+        self.assertEqual((result["global_rules"], result["source_files"]), ([], []))
+        self.assertIn("unedited starter template", err.getvalue())
 
-    def test_skips_when_legacy_file_exists(self):
-        legacy = self.tmp / ".claude" / "service-rules.md"
-        legacy.parent.mkdir(parents=True)
-        legacy.write_text("# existing legacy\n", encoding="utf-8")
-        result = _start.scaffold_rules_if_missing(str(self.template))
-        self.assertFalse(result["scaffolded"])
-        self.assertFalse((self.tmp / ".claude" / "rules" / "service-rules.md").exists())
+    def test_edited_template_keeps_its_rules_and_drops_placeholders(self):
+        self.rules.write_text(
+            self.template.replace("## Business Invariants\n\n",
+                                  "## Business Invariants\n\n- Leads are idempotent.\n"),
+            encoding="utf-8")
+        rules = _start.build_rules("slug", [str(self.rules)])["global_rules"]
+        self.assertIn("Leads are idempotent.", rules)
+        self.assertFalse([r for r in rules if "_(Add" in r or "<date>" in r])
 
-    def test_skips_when_rules_dir_has_md(self):
-        rules = self.tmp / ".claude" / "rules"
-        rules.mkdir(parents=True)
-        (rules / "existing.md").write_text("- a rule.\n", encoding="utf-8")
-        result = _start.scaffold_rules_if_missing(str(self.template))
-        self.assertFalse(result["scaffolded"])
-        self.assertFalse((rules / "service-rules.md").exists())  # untouched
-
-    def test_reports_missing_template(self):
-        result = _start.scaffold_rules_if_missing(str(self.tmp / "nope.md"))
-        self.assertFalse(result["scaffolded"])
-        self.assertIn("template not found", result["reason"])
+    def test_start_creates_no_rules_file(self):
+        import subprocess
+        subprocess.run(
+            ["python3", str(Path(LIB_DIR) / "start.py"), "--slug", "demo", "--branch",
+             "feature/demo", "--source-body", "x", "--rules", ".claude/rules"],
+            cwd=self.tmp, capture_output=True, text=True, check=True)
+        self.assertFalse((self.tmp / ".claude").exists())
 
 
 if __name__ == "__main__":

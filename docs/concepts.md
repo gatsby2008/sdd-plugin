@@ -232,8 +232,7 @@ lossy.
 feature and frozen when the MR merges. It is never updated by later features, so
 it is not "the current spec of capability X". What outlives the feature:
 
-- **Durable invariants** → the service rules (`.claude/service-rules.md`,
-  `.claude/rules/*.md`), promoted by `/sdd:close` Step 6.5. These are what every
+- **Durable invariants** → the service rules (`.claude/rules/*.md`), promoted by `/sdd:close` Step 6.5. These are what every
   later pipeline reads.
 - **History** → `docs/specs/<slug>-spec.md`, archived by `/sdd:mr`, with the change's
   intent in `## Why` and `## Success Criteria`. Other services find it through the
@@ -284,8 +283,7 @@ Documents split by where they belong:
   investigations in `$CLAUDE_DOC_HOME/investigation-registry`. Each catalog is the
   living description of its service and ends with a **Decisions & Specs** index of
   the repo's ADRs and specs — one line each, with its path — so `/sdd:ask` finds them
-  from other services without a copy that drifts. ADRs and specs written before this
-  layout stay readable in `adr-registry/` and `spec-registry/`.
+  from other services without a copy that drifts.
 
 Set `CLAUDE_DOC_HOME` to a shared/synced path to share the registry across the team.
 They install with the rest of the plugin via `/plugin install`.
