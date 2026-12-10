@@ -361,5 +361,5 @@ If changes were discarded, `git status` will be clean. Published specs in `docs/
 
 ## Related Skills
 
-- `mr` — publishes the spec to `docs/specs/` (optional) and creates the MR
+- `mr` — archives the spec in `docs/specs/` (optional) and creates the MR
 - `start` — starts the next feature pipeline and recreates `.specwork/`

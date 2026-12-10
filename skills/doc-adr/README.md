@@ -2,8 +2,8 @@
 
 Captures a technical decision as an Architecture Decision Record — a short,
 immutable document that records the context, the decision, and the consequences —
-and **stores it directly in the central ADR registry** (no copy is left in the
-service repo).
+and **stores it in the service repo, at `docs/adr/`**, so it is reviewed in the
+same MR as the code that applies it.
 
 ADRs are never edited. If a decision changes, a new ADR supersedes the old one,
 preserving the full history of why the system is the way it is.
@@ -22,7 +22,7 @@ preserving the full history of why the system is the way it is.
 # Interactive — skill asks for the decision
 /sdd:doc-adr
 
-# Show the ADRs registered for this repo's service
+# Show the ADRs in this repo's docs/adr/
 /sdd:doc-adr list
 ```
 
@@ -31,13 +31,14 @@ preserving the full history of why the system is the way it is.
 ## What It Produces
 
 ```
-~/.claude/adr-registry/<service>/PROJ-17097-ADR-001-use-postgresql-circuit-breaker.md
+docs/adr/PROJ-17097-ADR-001-use-postgresql-circuit-breaker.md
 ```
 
-(Or under `$CLAUDE_DOC_HOME/adr-registry/` for a team-shared registry.) Query it with
-`/sdd:ask`.
+The skill writes the file but does not commit it: commit it with the change. After
+the MR merges, `/sdd:doc-catalog` lists it in the service catalog's Decisions & Specs
+index, which is how `/sdd:ask` finds it from other services.
 
-File name format: `<TICKET>-ADR-NNN-<slug>.md` (ticket first, then 3-digit ADR number, then slug). Use `NOTICKET` as the prefix if no ticket exists. The ADR counter is service-wide — it doesn't reset per ticket.
+File name format: `<TICKET>-ADR-NNN-<slug>.md` (ticket first, then 3-digit ADR number, then slug). Use `NOTICKET` as the prefix if no ticket exists. The ADR counter is repo-wide — it doesn't reset per ticket.
 
 ```markdown
 # ADR-003: Use PostgreSQL Instead of Redis for Circuit Breaker State
@@ -67,13 +68,21 @@ for a single use case...
 
 ---
 
-## Why a central ADR registry
+## Why in the repo, not in the registry
 
-Confluence gets stale. Jira tickets get closed. ADRs are the durable record of *why*.
+Confluence gets stale. Jira tickets get closed. ADRs are the durable record of *why*,
+so they belong next to the code they explain:
 
-Keeping them in one central registry — rather than scattered across every repo's
-`docs/adr/` — means `/sdd:ask` can answer "why PostgreSQL and not Redis?"
-across every service at once, without cloning each repo.
+- **Reviewed with the change.** The decision and the code that applies it land in
+  the same MR.
+- **Versioned with the code.** A revert takes the ADR with it; a branch shows the
+  decisions that hold on that branch.
+- **Visible to everyone who clones the repo,** with or without this plugin.
+
+The cross-service view is not lost: the service catalog in the docs-registry carries
+a **Decisions & Specs** index (title, status, one-line decision, path in the repo), so
+`/sdd:ask` can answer "why PostgreSQL and not Redis?" from another service and point
+at the file — without keeping a second copy that drifts.
 
 ---
 

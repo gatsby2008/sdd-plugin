@@ -135,9 +135,12 @@ export CLAUDE_DOC_HOME="$HOME/path/to/shared-docs-registry"
 ```
 
 When unset, it defaults to `~/.claude` (local-only). Point it at a synced or
-shared directory so `/sdd:doc-catalog` and `/sdd:doc-adr` make catalog and decision
-records discoverable across the team via `/sdd:ask`. The
-commands create `service-catalog/` and `adr-registry/` subdirectories under it.
+shared directory so the catalogs from `/sdd:doc-catalog` — including their index of
+each repo's ADRs and specs — and the investigations from `/sdd:doc-investigation`
+are discoverable across the team via `/sdd:ask`. The commands create
+`service-catalog/` and `investigation-registry/` subdirectories under it. ADRs and
+specs themselves never go there: they live in each repo's `docs/adr/` and
+`docs/specs/`.
 
 ### 5) Project validation script (`commands/check.sh`)
 

@@ -2,7 +2,8 @@
 
 Reference material for `/sdd:doc-catalog`. `SKILL.md` is the execution flow (modes,
 registry, steps, service name, merge, write); this file holds the per-stack scanning
-rules and catalog templates. Read only the two sections for the detected stack.
+rules and catalog templates. Read only the two sections for the detected stack, plus
+§ Decisions & Specs Index, which both stacks share.
 
 ---
 
@@ -182,6 +183,15 @@ Scan `.env.example`, `next.config.js/ts`, `vite.config.ts` for `NEXT_PUBLIC_*`, 
 <One paragraph describing what the service does — inferred from controller names,
 service class names, and application.yml context. Mark inferences as [INFERRED].>
 
+**Owns**: <the business capabilities and data this service is the source of truth for> [INFERRED]
+**Doesn't own**: <what it leaves to other services, naming them — e.g. "credit scores (creditbureau-service)"> [INFERRED]
+
+Infer Owns / Doesn't own from the entities it persists (owns), the Feign calls and
+consumed events it depends on (doesn't own), and the events it publishes (owns the
+facts they announce). Never state a *reason* the service exists — only what it is
+responsible for today. Once the team confirms it, they mark the two lines
+`<!-- manual -->` and the merge keeps them.
+
 ## Endpoints
 
 | Method | Path | Request | Response | Auth |
@@ -289,6 +299,10 @@ Omit this section if no typed request/response DTOs are found.
 |----------|---------|
 | `aws.sqs.creditbureau-requests-queue` | Inbound request queue name |
 | `aws.sns.credit-results-topic-arn` | Outbound results topic ARN |
+
+## Decisions & Specs
+
+(see § Decisions & Specs Index)
 ```
 
 ---
@@ -303,6 +317,12 @@ Omit this section if no typed request/response DTOs are found.
 ## Overview
 <One paragraph describing what the application does — inferred from page names,
 route structure, and API calls. Mark inferences as [INFERRED].>
+
+**Owns**: <the user journeys and screens this application is responsible for> [INFERRED]
+**Doesn't own**: <the backend services it relies on for data and rules, by name> [INFERRED]
+
+Same rules as the Java Overview: responsibility today, never an invented reason; the
+team confirms it and marks it `<!-- manual -->`.
 
 ## Pages / Routes
 
@@ -344,4 +364,59 @@ Omit this section if no feature flags are found.
 |----------|---------|
 | `NEXT_PUBLIC_API_BASE_URL` | Base URL for backend API calls |
 | `NEXT_PUBLIC_COGNITO_USER_POOL_ID` | Cognito user pool |
+
+## Decisions & Specs
+
+(see § Decisions & Specs Index)
 ```
+
+---
+
+## Decisions & Specs Index
+
+Shared by both stacks; always the catalog's last section. It is an **index, not a
+copy**: the ADRs and specs stay in the service repo, and the docs-registry only learns
+that they exist, what each one is about, and where to read it.
+
+### Scanning rules
+
+Read the checked-out branch only (normally the target branch after a merge):
+
+```bash
+ROOT="$(git rev-parse --show-toplevel)"
+ls "$ROOT"/docs/adr/*-ADR-[0-9][0-9][0-9]-*.md 2>/dev/null
+ls "$ROOT"/docs/specs/*-spec.md 2>/dev/null
+git remote get-url origin 2>/dev/null
+```
+
+| Kind | Title | Status | In one line |
+|------|-------|--------|-------------|
+| ADR | the `# ADR-NNN: <Title>` heading | first line under `## Status` (`Accepted`, `Superseded by ADR-NNN`, …) | first sentence of `## Decision` |
+| Spec | the H1, without the slug prefix | `—` | first sentence of the `**Problem**` line in `## Why`; specs without `## Why` (older ones) use `## Summary` |
+
+- **One line, never more.** Do not copy Context, Consequences, Behaviors or any other
+  body text: the full document is one `cat` away in the repo, and a copy would drift.
+- Write the one-liner in your own words when the source sentence names a customer,
+  a person or data values; the index lives outside the repo, in a shared registry.
+- ADRs sorted by number; specs by file name. Superseded ADRs keep their row, with
+  their status, so the chain stays visible.
+- **Repo** line: the `origin` URL with any credentials removed (drop everything
+  between `://` and `@`). No remote → omit the line.
+- Neither directory has files → write the section with a single line:
+  `No ADRs or specs in docs/adr/ or docs/specs/ yet.`
+
+### Output format
+
+```markdown
+## Decisions & Specs
+
+Repo: `git@gitlab.com:acme/services/leads-service.git` · full text in the repo's
+`docs/adr/` and `docs/specs/` (this registry keeps only this index)
+
+| Kind | File | Title | Status | In one line |
+|------|------|-------|--------|-------------|
+| ADR | `docs/adr/PROJ-12-ADR-002-sns-fanout.md` | Use SNS Fan-out for LeadCreated | Accepted | Fan-out via SNS decouples consumers from the lead write path |
+| ADR | `docs/adr/PROJ-30-ADR-003-dedupe-window.md` | Use a 24h Dedupe Window | Superseded by ADR-004 | Duplicate leads within 24h are merged, not rejected |
+| Spec | `docs/specs/proj-15-lead-dedupe-spec.md` | Lead dedupe | — | Duplicate leads inflate marketing spend and confuse sales reps |
+```
+

@@ -12,9 +12,8 @@ Reference material for `/sdd:mr`. `SKILL.md` is the execution flow and holds eve
 ⚠ .specwork/ belongs to '<recorded_branch>' (slug '<slug>'), not '<BRANCH>'.
   It's gitignored, so it didn't move when you switched branches.
 
-  Opening this MR from commits only. Not publishing '<slug>'s spec: it would be
-  committed into this branch, shipped in this MR's diff, and stored in the
-  cross-service spec registry under this service's key.
+  Opening this MR from commits only. Not archiving '<slug>'s spec: it would be
+  committed into this branch's docs/specs/ and shipped in this MR's diff.
 
   To clean this up:
     • /sdd:pause  — stash '<slug>' to resume it later (its MR is still open)

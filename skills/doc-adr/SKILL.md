@@ -1,8 +1,8 @@
 ---
 name: doc-adr
-description: Create an Architecture Decision Record (ADR) for a technical decision and store it in the central ADR registry (default ~/.claude/adr-registry/<service>/, override with $CLAUDE_DOC_HOME). Use when a significant technical choice was made — library selection, infrastructure trade-off, pattern adoption, security approach — and the reasoning should be preserved. `/sdd:doc-adr list` shows the ADRs already registered for the current repo's service.
+description: Create an Architecture Decision Record (ADR) for a technical decision and store it in the service repo at docs/adr/, so it is reviewed in the MR and versioned with the code it explains. Use when a significant technical choice was made — library selection, infrastructure trade-off, pattern adoption, security approach — and the reasoning should be preserved. `/sdd:doc-adr list` shows the ADRs already in this repo.
 argument-hint: "[list] | decision description | TICKET-ID | open-questions"
-allowed-tools: Read, Write, Bash(find .specwork:*), Bash(cat .specwork/_spec/*), Bash(ls:*), Bash(mkdir:*), Bash(grep:*), Bash(sed:*), Bash(basename:*), Bash(git rev-parse:*), Bash(git branch:*), mcp__atlassian__getJiraIssue
+allowed-tools: Read, Write, Edit, Bash(find .specwork:*), Bash(cat .specwork/_spec/*), Bash(ls:*), Bash(mkdir:*), Bash(grep:*), Bash(sed:*), Bash(basename:*), Bash(git rev-parse:*), Bash(git branch:*), Bash(git status:*), mcp__atlassian__getJiraIssue
 ---
 
 # ADR
@@ -14,9 +14,15 @@ allowed-tools: Read, Write, Bash(find .specwork:*), Bash(cat .specwork/_spec/*),
 
 Captures a technical decision as an Architecture Decision Record (ADR) — a short,
 immutable document that records the context, the decision, and the consequences — and
-**stores it directly in the central ADR registry**. There is no separate publish step
-and **no copy is left in the service repo**: the registry is the single home for ADRs,
-exactly like `/sdd:doc-investigation`.
+**stores it in the service repo, at `docs/adr/`**. The repo is the single home for
+ADRs: the decision is reviewed in the same MR as the code that applies it, it is
+versioned with that code (a revert takes the ADR with it), and anyone who clones the
+repo finds it, with or without this plugin.
+
+The docs-registry (`$CLAUDE_DOC_HOME`) keeps **no copy**. Other services learn about
+the decision through the **Decisions & Specs** index that `/sdd:doc-catalog` builds
+from `docs/adr/` — one line per ADR with its path in the repo — so `/sdd:ask` can say
+the decision exists and where to read it without duplicating its text.
 
 ADRs never get edited. If a decision changes, a new ADR supersedes the old one.
 This gives the team a permanent, searchable history of *why* the system is the way it is.
@@ -27,58 +33,49 @@ This gives the team a permanent, searchable history of *why* the system is the w
 
 | Invocation | Action |
 |------------|--------|
-| `/sdd:doc-adr` | **Create + store (default)** — prompts for the decision interactively, then writes the ADR straight to the registry. |
+| `/sdd:doc-adr` | **Create + store (default)** — prompts for the decision interactively, then writes the ADR to `docs/adr/` in the repo. |
 | `/sdd:doc-adr "<description>"` | Start from a one-line decision description. |
 | `/sdd:doc-adr TICKET-ID` | Fetch the Jira ticket and extract decisions from it (see Jira Mode). |
 | `/sdd:doc-adr open-questions` | Extract resolved Open Questions from the current branch spec and generate ADRs from them. |
-| `/sdd:doc-adr list` | **List mode** — print the ADRs registered for the current repo's service. Read-only; creates nothing. |
+| `/sdd:doc-adr list` | **List mode** — print the ADRs in this repo's `docs/adr/`. Read-only; creates nothing. |
 
 `list` is the only reserved literal argument — anything else is treated as a decision
 description or ticket ID.
 
 ---
 
-## Registry Path
-
-All registry I/O resolves through a single environment variable, the same one every
-`doc-*` command uses:
+## Location
 
 ```bash
-REGISTRY="${CLAUDE_DOC_HOME:-$HOME/.claude}/adr-registry"
+ADR_DIR="$(git rev-parse --show-toplevel)/docs/adr"
 ```
 
-- **Default** (no env var set): `~/.claude/adr-registry/`.
-- **Override**: `export CLAUDE_DOC_HOME=/path/to/registry-root` — e.g. a cloned GitLab
-  repo for team-shared ADRs. ADRs are written under
-  `$CLAUDE_DOC_HOME/adr-registry/<service>/`.
+Always the repo root's `docs/adr/`, whatever directory the command runs from. Outside
+a git repo, stop: "Run /sdd:doc-adr from inside the service repo — ADRs live in its
+docs/adr/."
 
-The same variable controls `/sdd:ask`, `/sdd:doc-catalog`, `/sdd:doc-spec`,
-and `/sdd:doc-investigation`, so all doc registries move together.
+Write the ADR on the branch that implements the decision, so it rides that MR. On
+`main`/`development` with no change in flight, write it anyway and tell the user it
+needs its own branch and MR.
 
 ---
 
 ## List Mode
 
-Run when the argument is `list`. This is **scoped to the current repo's service** — it
-prints only that service's ADRs and exits before any create logic runs. (To ask
-questions across every service, use `/sdd:ask`.)
-
-1. Detect the service the same way create does (see Service Name): `spring.application.name`
-   → git repo basename, lowercased.
-2. List that service's ADRs, grouped by ticket prefix (alphabetical sort):
+Run when the argument is `list`. Print this repo's ADRs and exit before any create
+logic runs. (To ask questions across every service, use `/sdd:ask`.)
 
 ```bash
-SERVICE="<detected-service>"
-DIR="${CLAUDE_DOC_HOME:-$HOME/.claude}/adr-registry/$SERVICE"
+ADR_DIR="$(git rev-parse --show-toplevel)/docs/adr"
 
-if [ ! -d "$DIR" ] || ! ls "$DIR"/*.md >/dev/null 2>&1; then
-  echo "No ADRs registered for $SERVICE."
-  echo "Run /sdd:doc-adr in this repo to create and register one."
+if [ ! -d "$ADR_DIR" ] || ! ls "$ADR_DIR"/*.md >/dev/null 2>&1; then
+  echo "No ADRs in docs/adr/."
+  echo "Run /sdd:doc-adr in this repo to create one."
   exit 0
 fi
 
-echo "ADRs for $SERVICE in $DIR:"
-for f in "$DIR"/*.md; do
+echo "ADRs in docs/adr/:"
+for f in "$ADR_DIR"/*.md; do
   title="$(grep -m1 '^# ADR-' "$f" | sed 's/^# //')"
   printf "  %-52s  %s\n" "$(basename "$f")" "$title"
 done
@@ -96,11 +93,11 @@ last). After listing, exit. Do not proceed to the create steps below.
 | 1 | Reads `$ARGUMENTS` — decision description, ticket ID, or nothing |
 | 2 | If ticket ID → fetches via Jira MCP to extract context (see Jira Mode) |
 | 3 | If missing context → asks targeted questions (see Context Gathering) |
-| 4 | Resolves the service name (see Service Name) → registry subdir `adr-registry/<service>/` |
-| 5 | Scans that registry subdir to determine the next ADR number |
+| 4 | Resolves `docs/adr/` at the repo root (see Location) |
+| 5 | Scans `docs/adr/` to determine the next ADR number |
 | 6 | Generates a slug from the title |
-| 7 | Prints the ADR and writes it straight to `adr-registry/<service>/<TICKET>-ADR-NNN-<slug>.md` (no in-repo copy, no confirmation prompt) |
-| 8 | Prints the stored registry path |
+| 7 | Prints the ADR and writes it to `docs/adr/<TICKET>-ADR-NNN-<slug>.md` (no confirmation prompt, no commit) |
+| 8 | Prints the path and reminds the user to commit it with the change |
 
 ---
 
@@ -184,18 +181,18 @@ If `all`: create each ADR sequentially, incrementing the number for each.
 
 ## Numbering and File Name
 
-The ADR number is **service-wide and monotonic**, scoped to the service's registry
-subdir. Scan `adr-registry/<service>/` for files matching `*-ADR-NNN-*.md`:
+The ADR number is **repo-wide and monotonic**. Scan `docs/adr/` for files matching
+`*-ADR-NNN-*.md`:
 
 ```bash
-REGISTRY="${CLAUDE_DOC_HOME:-$HOME/.claude}/adr-registry"
-ls "$REGISTRY/<service>"/*-ADR-[0-9][0-9][0-9]-*.md 2>/dev/null \
+ADR_DIR="$(git rev-parse --show-toplevel)/docs/adr"
+ls "$ADR_DIR"/*-ADR-[0-9][0-9][0-9]-*.md 2>/dev/null \
   | grep -oE 'ADR-[0-9]{3}' \
   | sort \
   | tail -1
 ```
 
-Extract the highest number and increment by 1. If the subdir has no ADRs yet, start at `ADR-001`. Zero-padding to 3 digits means lexical sort equals numeric sort.
+Extract the highest number and increment by 1. If `docs/adr/` has no ADRs yet, start at `ADR-001`. Zero-padding to 3 digits means lexical sort equals numeric sort.
 
 Zero-pad to 3 digits: `ADR-001`, `ADR-012`, `ADR-100`.
 
@@ -216,7 +213,12 @@ NOTICKET-ADR-003-adopt-pessimistic-write-lock-for-circuit-open.md
 
 The `NOTICKET` prefix keeps `ADR-NNN` in a fixed position (always the second hyphen-separated segment), so the find/grep numbering scan above stays uniform.
 
-The ADR counter is **service-wide and monotonic** — it does not reset per ticket. A service whose ADRs span tickets IR-64 and IR-65 still numbers them ADR-001, ADR-002, ADR-003 in the order they were created.
+The ADR counter is **repo-wide and monotonic** — it does not reset per ticket. A service whose ADRs span tickets IR-64 and IR-65 still numbers them ADR-001, ADR-002, ADR-003 in the order they were created.
+
+**Parallel branches can pick the same number**: each branch only sees the ADRs merged
+before it was cut. The ticket prefix keeps the file names distinct, so nothing is
+overwritten; if two ADRs end up sharing a number after a rebase, renumber the one that
+has not merged yet (file name and `# ADR-NNN` heading) before the MR merges.
 
 ---
 
@@ -259,58 +261,34 @@ Bad: `Decision about circuit breaker persistence layer`
 
 ---
 
-## Service Name
-
-ADRs are keyed by service: they land in `adr-registry/<service>/`. Resolve the service
-name in this order (first hit wins) — the **same order** `/sdd:doc-catalog` and
-`/sdd:doc-spec` use, so the service-catalog, adr-registry, and spec-registry all agree
-on one key per service:
-
-1. `spring.application.name` from `application.yml` / `application.yaml`
-   (or `application.properties`) — authoritative for Spring services.
-2. git repo basename:
-   ```bash
-   git rev-parse --show-toplevel | xargs basename
-   ```
-
-Lowercase to kebab-case. Example: `spring.application.name: consumer-portal-service`
-→ `adr-registry/consumer-portal-service/`.
-
----
-
 ## Write + Confirm
 
-There is **no yes/no write gate and no commit offer** — creating the ADR stores it, the
-same way `/sdd:doc-investigation` does. Print the full ADR so the user sees exactly what
-landed, write it straight to the registry, then print the stored path:
+There is **no yes/no write gate and no commit** — print the full ADR so the user sees
+exactly what landed, write it to `docs/adr/`, then print the path:
 
 ```bash
-REGISTRY="${CLAUDE_DOC_HOME:-$HOME/.claude}/adr-registry"
-mkdir -p "$REGISTRY/<service>"
-# Write the ADR with the Write tool to
-#   "$REGISTRY/<service>/<TICKET>-ADR-NNN-<slug>.md"
-```
-
-After writing, list the ADRs now registered for the service:
-
-```bash
-ls -1 "${CLAUDE_DOC_HOME:-$HOME/.claude}/adr-registry/<service>"/*.md 2>/dev/null | xargs -n1 basename | sort
+ADR_DIR="$(git rev-parse --show-toplevel)/docs/adr"
+mkdir -p "$ADR_DIR"
+# Write the ADR with the Write tool to "$ADR_DIR/<TICKET>-ADR-NNN-<slug>.md"
+ls -1 "$ADR_DIR"/*.md 2>/dev/null | xargs -n1 basename | sort
 ```
 
 Then print the confirmation block:
 
 ```text
-Stored: ~/.claude/adr-registry/<service>/PROJ-17097-ADR-003-use-postgresql-circuit-breaker.md
+Stored: docs/adr/PROJ-17097-ADR-003-use-postgresql-circuit-breaker.md
 
-<service> now has:
+docs/adr/ now has:
   IR-36-ADR-002-defer-pii-until-consent-accepted.md
   PROJ-17097-ADR-001-use-postgresql-circuit-breaker.md
   PROJ-17097-ADR-003-use-postgresql-circuit-breaker.md
 
-Run /sdd:ask to ask questions across the registry.
+Commit it with the change (/sdd:commit) so it is reviewed in this MR.
+After it merges, run /sdd:doc-catalog to list it in the service's Decisions & Specs index.
 ```
 
-The user can interrupt to edit if something in the ADR is wrong.
+The user can interrupt to edit if something in the ADR is wrong. Never commit it
+yourself: it belongs in the user's commit, next to the code it explains.
 
 ---
 
@@ -318,8 +296,7 @@ The user can interrupt to edit if something in the ADR is wrong.
 
 If the user says "this supersedes ADR-002" (or the skill infers it from context):
 
-1. Update the existing ADR **in the registry** (`adr-registry/<service>/`) — its
-   `## Status` becomes:
+1. Update the existing ADR **in `docs/adr/`** — its `## Status` becomes:
    ```
    Superseded by [ADR-NNN](<TICKET>-ADR-NNN-<slug>.md)
    ```
@@ -353,11 +330,16 @@ This is a suggestion only — it never blocks the update flow.
 This skill has no dependency on `.specwork/` artifacts beyond the optional
 Open Questions mode. It does not affect `/sdd:whatnext`, `/sdd:state`, or any other
 pipeline skill. It can be run at any point: before implementation, during, or
-after merging. It writes only to the registry, never to the service repo's working tree.
+after merging. It writes only `docs/adr/` in the working tree and never commits.
+
+**ADRs from before this layout** live in the docs-registry at
+`$CLAUDE_DOC_HOME/adr-registry/<service>/`. `/sdd:ask` still reads them there; to move
+them into their repos, see `docs/doc-overview.md` § "Moving ADRs and specs into the
+service repos".
 
 ---
 
 ## Related Skills
 
-- `ask` — one query across every registry (adr included)
-- `doc-catalog` — same create-and-store pattern for the service catalog
+- `doc-catalog` — indexes `docs/adr/` in the service's Decisions & Specs section
+- `ask` — finds decisions across services through that index

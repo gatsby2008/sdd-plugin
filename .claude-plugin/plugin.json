@@ -1,6 +1,6 @@
 {
   "name": "sdd",
-  "description": "Spec-Driven Development pipeline for Claude Code — gated /sdd:start → spec → plan → implement → commit → mr → close, plus doc/ADR/spec registry commands and stack-aware quality/security reviewers.",
+  "description": "Spec-Driven Development pipeline for Claude Code — gated /sdd:start → spec → plan → implement → commit → mr → close, plus documentation commands (ADRs and specs in each repo, a cross-service catalog registry) and stack-aware quality/security reviewers.",
   "author": { "name": "Marcelo Sotero" },
   "keywords": ["spec-driven-development", "sdd", "pipeline", "code-review", "jira"]
 }

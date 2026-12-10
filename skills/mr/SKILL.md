@@ -1,8 +1,8 @@
 ---
 name: mr
-description: Generate MR description, publish the spec to docs/specs/ and the central spec registry when a .specwork artifact exists, and create or update GitLab MR
+description: Generate MR description, archive the spec in docs/specs/ when a .specwork artifact exists, and create or update GitLab MR
 argument-hint: "[--skip-validation]"
-allowed-tools: Read, Write, Edit, Bash(find .specwork:*), Bash(cat .specwork/_spec/*), Bash(cat .specwork/_review/*), Bash(cat ${CLAUDE_PLUGIN_ROOT}/lib/jira.sh), Bash(git rev-parse:*), Bash(git log:*), Bash(git diff:*), Bash(git branch:*), Bash(git add:*), Bash(git commit:*), Bash(git push:*), Bash(git fetch:*), Bash(git rebase:*), Bash(mkdir:*), Bash(mv:*), Bash(cp:*), Bash(readlink:*), Bash(test:*), Bash(sed:*), Bash(glab:*), Bash(curl:*), Bash(grep:*), Bash(command -v:*), Bash(python3:*), Bash(./gradlew:*), Bash(bash ${CLAUDE_PLUGIN_ROOT}/lib/spec-publish.sh:*)
+allowed-tools: Read, Write, Edit, Bash(find .specwork:*), Bash(cat .specwork/_spec/*), Bash(cat .specwork/_review/*), Bash(cat ${CLAUDE_PLUGIN_ROOT}/lib/jira.sh), Bash(git rev-parse:*), Bash(git log:*), Bash(git diff:*), Bash(git branch:*), Bash(git add:*), Bash(git commit:*), Bash(git push:*), Bash(git fetch:*), Bash(git rebase:*), Bash(mkdir:*), Bash(mv:*), Bash(cp:*), Bash(readlink:*), Bash(test:*), Bash(sed:*), Bash(glab:*), Bash(curl:*), Bash(grep:*), Bash(command -v:*), Bash(python3:*), Bash(./gradlew:*)
 ---
 
 # MR Description
@@ -39,7 +39,7 @@ If `.specwork` artifacts are missing, generate from git history only.
 8. Pre-push validation — run `bash commands/check.sh` (see Pre-Push Validation); on failure, offer the [Repair Loop](#repair-loop) (max 3 attempts, held in `lib/repair.py`)
 9. Push branch (`git push -u origin HEAD`)
 10. Create MR via `glab` if available, otherwise print manual GitLab URL + copy/paste text
-11. Publish spec to the central registry (see [Publish Spec to Registry](#publish-spec-to-registry)) — skipped silently when no `.specwork` spec exists
+11. Catalog hint (see [Catalog Hint](#catalog-hint)) — when the diff changes what the service catalog describes
 12. Architectural decision hint (see [ADR Hint](#adr-hint))
 
 ---
@@ -50,8 +50,8 @@ If `.specwork` artifacts are missing, generate from git history only.
 
 ## Resolve the pipeline for this branch (do this first)
 
-Every `<slug>`-keyed path below — `docs/specs/`, the validation stamp, the registry
-publish, the ADR hint — means **this branch's** pipeline. Resolve it once, here:
+Every `<slug>`-keyed path below — `docs/specs/`, the validation stamp, the ADR
+hint — means **this branch's** pipeline. Resolve it once, here:
 
 ```bash
 BRANCH="$(git rev-parse --abbrev-ref HEAD)"
@@ -64,7 +64,7 @@ STATUS="$(python3 ${CLAUDE_PLUGIN_ROOT}/lib/gates.py pipeline-branch-status "$BR
 - **`owns_pipeline` is `true`** → pipeline mode. `SLUG` is `slug`; substitute it for
   `<slug>` in every block below.
 - **`has_any_pipeline` is `false`** (or `is_base_branch` is `true`) → standalone mode,
-  `SLUG` empty. Steps 3, 4, 11 and the validation stamp are skipped silently; the MR
+  `SLUG` empty. Steps 3, 4, 12 and the validation stamp are skipped silently; the MR
   is built from commits alone. A supported flow, not an error.
 - **`has_any_pipeline` is `true` but `owns_pipeline` is `false`** → a *different*
   branch's pipeline is on disk. **Warn, then continue in standalone mode** (`SLUG`
@@ -77,8 +77,8 @@ STATUS="$(python3 ${CLAUDE_PLUGIN_ROOT}/lib/gates.py pipeline-branch-status "$BR
 Never take a `<slug>` from a state file that does not record `$BRANCH`. `.specwork/`
 is gitignored and survives `git checkout`, so it commonly still holds a *different*
 feature's pipeline. Adopting it here would commit that feature's spec into this
-branch and ship it inside this MR's diff, publish it to the registry under this
-service's key, and stamp this branch's HEAD onto the other pipeline's validation
+branch and ship it inside this MR's diff, where it would be archived as this
+service's history, and stamp this branch's HEAD onto the other pipeline's validation
 marker (which then blocks that branch's own push with a sha that never matches).
 
 Title format: `[<TICKET>] <type>: <short summary>` for ticket-bearing branches, or `<type>: <short summary>` otherwise. `<type>` (`feat`, `fix`, `chore`, …) comes from the dominant commit type and is never part of the JIRA summary. Decide `<type>` and `<short summary>` (judgment), then format with code (ticket extraction + bracketing handled there):
@@ -144,10 +144,11 @@ When `SUMMARY` is empty, synthesize `<short summary>` from commits since `origin
 
 Before validation and push, archive the feature spec into the project repo at
 `docs/specs/<slug>-spec.md` so it is preserved as permanent, versioned
-documentation and rides along in the MR diff. This is separate from — and in
-addition to — the central registry publish in [Publish Spec to
-Registry](#publish-spec-to-registry): `docs/specs/` is per-project and
-committed; the registry is cross-service and lives outside the repo.
+documentation and rides along in the MR diff. `docs/specs/` is the **only** home
+for specs: the docs-registry keeps no copy. Other services find the spec through
+the Decisions & Specs index that `/sdd:doc-catalog` builds from `docs/specs/` (see
+[Catalog Hint](#catalog-hint)). The spec's `## Why` is the change's intent: it is
+what keeps the reason for the change once `/sdd:close` wipes `.specwork/`.
 
 ```bash
 SPEC_FILE=""
@@ -288,29 +289,31 @@ decision is an Open Question, not a repair).
 
 ---
 
-## Publish Spec to Registry
+## Catalog Hint
 
-After the MR is created, *additionally* archive the feature spec to the central
-spec registry (a second, cross-service copy — this does not replace the
-in-repo `docs/specs/` commit made earlier in the flow) so it is preserved by
-service alongside catalogs and ADRs. The registry root is
-`$CLAUDE_DOC_HOME` (defaults to `~/.claude`); the spec lands in
-`$CLAUDE_DOC_HOME/spec-registry/<service>/<slug>-spec.md`, where `<service>` is
-derived the same way `/sdd:doc-catalog` and `/sdd:doc-adr` derive it (so the
-`spec-registry/<service>/` key matches `adr-registry/<service>/`).
+After the MR is created, check whether the change touches what the service catalog
+describes — its endpoints, events, Feign clients, jobs and configuration, or its
+Decisions & Specs index (`docs/adr/`, `docs/specs/`). The catalog is the living
+description of the service: the per-change docs say what changed and why, the
+catalog says what the service is now, and only `/sdd:doc-catalog` refreshes it.
 
 ```bash
-[ -n "$SLUG" ] && bash ${CLAUDE_PLUGIN_ROOT}/lib/spec-publish.sh ".specwork/_spec/${SLUG}-spec.md"
+RANGE="origin/${TARGET_BRANCH}...HEAD"
+CHANGED="$(git diff --name-only "$RANGE")"
+if printf '%s\n' "$CHANGED" | grep -qE '^docs/(adr|specs)/|(^|/)application[^/]*\.(ya?ml|properties)$' \
+   || git diff "$RANGE" -- '*.java' '*.kt' \
+      | grep -qE '^[+-].*(@(Get|Post|Put|Patch|Delete|Request)Mapping|@SqsListener|@FeignClient|@Scheduled|SnsTemplate|PublishRequest|SnsClient)'; then
+  echo ""
+  echo "Tip: this MR changes what the service catalog describes (endpoints, events,"
+  echo "integrations, ADRs or specs). Once it merges, run /sdd:doc-catalog on the target"
+  echo "branch so other services see the change through /sdd:ask."
+fi
 ```
 
-- **Standalone-safe**: `/sdd:mr` also runs with no pipeline. With an empty `$SLUG`
-  (or when `.specwork/_spec/${SLUG}-spec.md` does not exist) nothing is published —
-  the script exits 0 without writing and `/sdd:mr` continues. Never block or fail on
-  a missing spec, and never substitute another branch's spec to have something to
-  publish: the registry is cross-service and long-lived, so a wrong entry there
-  outlives the mistake and later surfaces as fact in `/sdd:ask` answers.
-- It is a plain `cp` into the local-or-shared registry; it does **not** commit
-  anything to the project repo.
+- Runs in pipeline and standalone mode: it reads the diff, not `.specwork/`.
+- Print the hint only; never run `/sdd:doc-catalog` from here. The catalog should
+  describe merged code, and the MR may still change in review.
+- The grep is a heuristic: a miss only means no hint, never a failure.
 
 ---
 
@@ -324,8 +327,8 @@ SPEC_FILE=""
 if [ -n "$SPEC_FILE" ] && [ -f "$SPEC_FILE" ] && grep -qE '^- \[x\]' "$SPEC_FILE"; then
   echo ""
   echo "Tip: this spec had Open Questions resolved during planning."
-  echo "Consider running /sdd:doc-adr open-questions to capture those decisions"
-  echo "as ADRs in the central ADR registry before the MR is merged."
+  echo "Consider running /sdd:doc-adr open-questions to capture those decisions as ADRs"
+  echo "in docs/adr/, then commit and push: they join this MR before it merges."
 fi
 ```
 
@@ -346,7 +349,7 @@ Title: [PROJ-1234] feat: <short summary>
 
 Summary:
 - what changed
-- why
+- why (from the spec's `## Why` when present; otherwise from the commits)
 - key risks or notes
 
 Testing:

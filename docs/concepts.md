@@ -222,8 +222,9 @@ lossy.
 
 ### Permanent
 
-- `docs/specs/<slug>-spec.md` — committed in the target repo, published by `/sdd:mr` when a pipeline spec exists
-- ADRs, catalogs, specs and investigations from the `/sdd:doc-*` commands live in the central registry (`$CLAUDE_DOC_HOME`), not in the repo — see [Documentation & Knowledge Registry](#documentation--knowledge-registry)
+- `docs/specs/<slug>-spec.md` — committed in the target repo by `/sdd:mr` when a pipeline spec exists (or by you, after `/sdd:doc-spec`)
+- `docs/adr/<TICKET>-ADR-NNN-<slug>.md` — written by `/sdd:doc-adr`, committed by you with the change
+- Catalogs and investigations live in the docs-registry (`$CLAUDE_DOC_HOME`), not in the repo; each catalog indexes the repo's ADRs and specs — see [Documentation & Knowledge Registry](#documentation--knowledge-registry)
 
 ### A spec is a change contract, not living documentation
 
@@ -234,8 +235,11 @@ it is not "the current spec of capability X". What outlives the feature:
 - **Durable invariants** → the service rules (`.claude/service-rules.md`,
   `.claude/rules/*.md`), promoted by `/sdd:close` Step 6.5. These are what every
   later pipeline reads.
-- **History** → `docs/specs/<slug>-spec.md` and the spec registry, published by
-  `/sdd:mr`. Query it with `/sdd:ask type:spec`.
+- **History** → `docs/specs/<slug>-spec.md`, archived by `/sdd:mr`, with the change's
+  intent in `## Why` and `## Success Criteria`. Other services find it through the
+  catalog's Decisions & Specs index (`/sdd:ask`).
+- **What the service is today** → the service catalog (`/sdd:doc-catalog`), the
+  living description that later changes refresh; the code remains the final word.
 
 Behavior ids (`B1`, `B2`, …) are unique only within one spec, so tests tag them
 with the slug — `spec: <slug>#B2` — and the tag still resolves to
@@ -263,18 +267,28 @@ Today only one file is auto-populated:
 
 `/sdd:doc-catalog`, `/sdd:doc-adr`, `/sdd:doc-spec`, `/sdd:doc-investigation` and
 `/sdd:ask` form the documentation family. Each artifact has one create command,
-`doc-<artifact>`, which stores it in the central registry (with `list` as a
-subcommand); `/sdd:ask` reads all four registries back with one query (`type:` to
-restrict it). The `doc-<artifact>-query` commands are deprecated aliases of it. There is no separate `publish` step — creating an artifact stores it.
+`doc-<artifact>` (with `list` as a subcommand); `/sdd:ask` answers with one query
+(`type:` to restrict it). The `doc-<artifact>-query` commands are deprecated aliases
+of it. There is no separate `publish` step — creating an artifact stores it.
 
-They operate on a shared registry (not `.specwork/` and **not** the service repo's
-working tree — nothing is committed alongside the code), so they work on any branch at
-any time. The registry root is `$CLAUDE_DOC_HOME` (defaults to `~/.claude`): service
-catalogs land in `$CLAUDE_DOC_HOME/service-catalog`, ADRs in
-`$CLAUDE_DOC_HOME/adr-registry`, specs in `$CLAUDE_DOC_HOME/spec-registry`,
-investigations in `$CLAUDE_DOC_HOME/investigation-registry`. Set `CLAUDE_DOC_HOME` to a
-shared/synced path to share across the team. They install with the rest of the plugin
-via `/plugin install`.
+Documents split by where they belong:
+
+- **Per-change documents live in the service repo.** ADRs go to `docs/adr/`
+  (`/sdd:doc-adr`) and specs to `docs/specs/` (`/sdd:mr`, or `/sdd:doc-spec` outside the
+  pipeline), so they are reviewed in the MR and versioned with the code they explain.
+  A spec's `## Why` and `## Success Criteria` are the change's intent: once
+  `/sdd:close` wipes `.specwork/`, the archived spec is where the reason for the
+  change survives.
+- **Cross-service documents live in the docs-registry**, rooted at `$CLAUDE_DOC_HOME`
+  (defaults to `~/.claude`): service catalogs in `$CLAUDE_DOC_HOME/service-catalog`,
+  investigations in `$CLAUDE_DOC_HOME/investigation-registry`. Each catalog is the
+  living description of its service and ends with a **Decisions & Specs** index of
+  the repo's ADRs and specs — one line each, with its path — so `/sdd:ask` finds them
+  from other services without a copy that drifts. ADRs and specs written before this
+  layout stay readable in `adr-registry/` and `spec-registry/`.
+
+Set `CLAUDE_DOC_HOME` to a shared/synced path to share the registry across the team.
+They install with the rest of the plugin via `/plugin install`.
 
 ---
 

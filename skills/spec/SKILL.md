@@ -228,17 +228,24 @@ The canonical section structure (both modes preserve it exactly — downstream
 skills `/sdd:plan`, `/sdd:handoff`, `/sdd:whatnext`, `/sdd:state` parse by heading):
 
 1. `## Summary`
-2. `## Scope` (with `### In scope` / `### Out of scope`)
-3. `## Behavior`
-4. `## Implementation Context`
-5. `## Expected Change Scope`
-6. `## Safe Constraints` (with `**Safe**` / `**Unsafe**`)
-7. `## Open Questions`
+2. `## Why` (with `**Problem**` / `**Expected outcome**`)
+3. `## Scope` (with `### In scope` / `### Out of scope`)
+4. `## Behavior`
+5. `## Success Criteria`
+6. `## Implementation Context`
+7. `## Expected Change Scope`
+8. `## Safe Constraints` (with `**Safe**` / `**Unsafe**`)
+9. `## Open Questions`
+
+`## Why` and `## Success Criteria` are the change's intent: the spec is the only
+pipeline artifact that outlives `/sdd:close` (`/sdd:mr` archives it in
+`docs/specs/`), so the reason for the change has to live in it. Specs written before
+these sections existed simply lack them — every consumer tolerates that.
 
 **Frontend variant**: when the project is a frontend stack (see *Template
 selection* below), the spec also carries UI-specific sections inserted after
-`## Behavior`: `## Components`, `## Props & State`, `## Routes`,
-`## Design Reference`, `## Accessibility Requirements`. The seven canonical
+`## Success Criteria`: `## Components`, `## Props & State`, `## Routes`,
+`## Design Reference`, `## Accessibility Requirements`. The nine canonical
 headings above are still present and unchanged, so downstream parsing is
 unaffected.
 
@@ -283,7 +290,18 @@ input** and the template as the section structure. Rules:
 5. Each `## Behavior` item starts with a stable id: `1. **B1** — <behavior>`,
    numbered `B1`, `B2`, … in order. Tests reference these ids qualified by the slug (`spec: <slug>#B<n>`) and
    `/sdd:commit` reports any id no test covers.
-6. NEVER touch `.specwork/_spec/<slug>-source.md` — it is immutable.
+6. `## Why` restates the business problem and the expected outcome **in your own
+   words, in business terms**. Never paste the ticket body: it gets archived in the
+   repo, and ticket text often carries noise, customer names or data. When the
+   source says *what* to build but not *why*, write `[NOT IN SOURCE]` in place of the
+   missing line — never invent a reason. The same applies to `## Success Criteria`:
+   business-level checks that the problem is solved (a metric, a manual check a person
+   runs, a complaint that stops), not the Behaviors restated. A missing Why or Success
+   Criteria is **not** an Open Question: it does not make behavior ambiguous, so it must
+   not block the pipeline. Mention it in one line of the Step 11 output instead
+   ("Why not in source — refine with the ticket owner's answer"), so the gap is
+   visible before the spec is archived.
+7. NEVER touch `.specwork/_spec/<slug>-source.md` — it is immutable.
 
 If context (files, jira, free text) was supplied, fold it into the relevant
 sections as you draft.
@@ -296,7 +314,7 @@ the diff), then integrate the new `CONTEXT`:
 | If the input is... | Then... |
 |--------------------|---------|
 | A file referencing a class / endpoint / service relevant to the feature | Add the symbol to `## Implementation Context` with a one-line note. If the file's signature answers an open OQ, mark that OQ resolved. |
-| A Jira ticket body / comments | Authoritative. Behaviors → `## Behavior`. Constraints → `## Safe Constraints`. Scope hints → `## Expected Change Scope`. Cite the ticket in the diff. |
+| A Jira ticket body / comments | Authoritative. Behaviors → `## Behavior`. Constraints → `## Safe Constraints`. Scope hints → `## Expected Change Scope`. The business reason or acceptance criteria → `## Why` / `## Success Criteria`, summarized, never pasted. Cite the ticket in the diff. |
 | Text that answers an existing OQ (`#N`) | Flip `- [ ] **#N**` → `- [x] **#N**` and append ` — resolved: <answer>`. Preserve the question text. |
 | Text introducing a new rule (PII, SLA, retry, idempotency) | Add to `## Safe Constraints` under `**Safe**` or `**Unsafe**`. |
 | Text expanding scope | Add to `## Implementation Context` and adjust `## Expected Change Scope`. |
@@ -310,8 +328,9 @@ Hard preservation rules (refine):
   Specs drafted before ids existed stay as they are — do not add ids on refine
   unless the input adds Behaviors (then id only the new ones).
 - **Never invent class names.** Use the symbol verbatim, or write `[UNKNOWN]`.
-- **Never modify `## Summary` or the title** unless the input explicitly
-  contradicts them — if it does, surface the conflict as a new Open Question
+- **Never modify `## Summary`, `## Why` or the title** unless the input explicitly
+  contradicts them (filling an empty `## Why` or answering its Open Question is not a
+  contradiction) — if it does, surface the conflict as a new Open Question
   instead of silently rewriting.
 - **Never touch `source.md`** (immutable) or regenerate `rules.json`
   (that's `/sdd:start`'s job).

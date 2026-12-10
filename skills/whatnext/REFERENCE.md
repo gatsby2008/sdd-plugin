@@ -110,20 +110,20 @@ STANDALONE TOOLS  (independent — run on any branch, any time, no pipeline requ
 
   /sdd:doc-adr               Capture an architectural decision: technology choice,
                          pattern adoption, compliance constraint, significant trade-off.
-                         Stores it straight in the ADR registry at
-                         $CLAUDE_DOC_HOME/adr-registry/<service>/ (no in-repo copy).
+                         Writes it to the repo's docs/adr/ — commit it with the
+                         change so it is reviewed in the MR.
                          Modes: free text · /sdd:doc-adr PROJ-1234 · /sdd:doc-adr open-questions · /sdd:doc-adr list
 
   /sdd:doc-catalog           Generate or refresh the service catalog for the current
                          microservice. Scans REST endpoints, SQS/SNS integrations,
-                         Feign clients, and scheduled jobs → stores it straight in the
-                         service-catalog registry at $CLAUDE_DOC_HOME/service-catalog/
-                         (default ~/.claude/; no in-repo copy). /sdd:doc-catalog list shows the registry.
+                         Feign clients, and scheduled jobs, plus an index of docs/adr/
+                         and docs/specs/ → stores it in the service-catalog registry at
+                         $CLAUDE_DOC_HOME/service-catalog/ (default ~/.claude/; no in-repo
+                         copy). Run it after an MR that changes them merges. /sdd:doc-catalog list shows the registry.
 
-  /sdd:doc-spec              Store a hand-written / standalone spec.md in the central
-                         spec registry at $CLAUDE_DOC_HOME/spec-registry/<service>/
-                         (default: ~/.claude/). The pipeline's /sdd:mr stores it
-                         automatically; this is the vibe-coding counterpart. /sdd:doc-spec list shows the registry.
+  /sdd:doc-spec              Archive a hand-written / standalone spec.md in the repo's
+                         docs/specs/. The pipeline's /sdd:mr archives it there
+                         automatically; this is the vibe-coding counterpart. /sdd:doc-spec list shows docs/specs/.
 
   /sdd:doc-investigation     Capture the current session's investigation into a typed
                          findings doc (bug or exploration) at
