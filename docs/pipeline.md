@@ -19,9 +19,9 @@ INDEPENDENT: Documentation & Knowledge (any branch, any time)
   (standalone quality commands — /sdd:commit, /sdd:mr, /sdd:code-review, /sdd:mr-review,
    /sdd:undo — are listed in the "Just want to code?" section of sdd-overview.md)
   (the doc commands below ship in the same plugin — see doc-overview.md)
-  /sdd:doc-catalog       — generate service catalog + store in central registry (or `list`)
-  /sdd:doc-adr           — capture an architectural decision + store in central registry (or `list`)
-  /sdd:doc-spec          — store a feature spec.md in the central spec registry (or `list`)
+  /sdd:doc-catalog       — generate service catalog (+ index of docs/adr, docs/specs) into the registry (or `list`)
+  /sdd:doc-adr           — capture an architectural decision in the repo's docs/adr/ (or `list`)
+  /sdd:doc-spec          — archive a feature spec.md in the repo's docs/specs/ (or `list`)
   /sdd:doc-investigation       — capture a session investigation + store in central registry
   /sdd:ask               — one query across all four registries (+ wiki layer when present)
   /sdd:doc-ingest        — compile raw/ registries into the wiki/ layer (two-layer vault only)
@@ -138,7 +138,7 @@ up front and the rest of the pipeline flows.
 
 ### `/sdd:spec [files | jira <ticket> | paste | free text]`
 - Owns `spec.md`. **Draft mode** (no spec yet): generates the spec from `source.md` + a stack-aware template, then runs triage. **Refine mode** (spec exists): integrates new context in place
-- **Stack-aware template**: frontend projects (detected via `detect-stack`) draft from `templates/spec-frontend.md`, which adds `## Components`, `## Props & State`, `## Routes`, `## Design Reference`, and `## Accessibility Requirements`; java/node/unknown use the default `templates/spec.md`. The seven canonical headings are identical across both, so downstream parsing is unaffected
+- **Stack-aware template**: frontend projects (detected via `detect-stack`) draft from `templates/spec-frontend.md`, which adds `## Components`, `## Props & State`, `## Routes`, `## Design Reference`, and `## Accessibility Requirements`; java/node/unknown use the default `templates/spec.md`. The nine canonical headings (including `## Why` and `## Success Criteria`, the change's intent) are identical across both, so downstream parsing is unaffected
 - Refine resolves Open Questions, expands `## Implementation Context`, appends to `## Safe Constraints`, adjusts `## Expected Change Scope`
 - Mixed input in a single call: files + Jira ticket + free text together
 - Refine with **no arguments** is a strict no-op (no write, no mtime bump)

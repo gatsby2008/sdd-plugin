@@ -71,7 +71,9 @@ KIND_BOOST = 1.5
 
 HINTS = {
     "catalog": "Catalogs: follow Publishes -> topic/queue -> Consumes across services "
-               "to chain event flows; Endpoints tables answer who-calls-what.",
+               "to chain event flows; Endpoints tables answer who-calls-what. "
+               "Decisions & Specs indexes the ADRs and specs kept in that service's "
+               "repo: the one line is the gist, the full text is at the listed path.",
     "adr": "ADRs: answer from Context + Decision; follow Supersedes/Superseded-by "
            "chains and say which decision is current.",
     "spec": "Specs: Behavior and Scope describe the feature; Safe Constraints bound "

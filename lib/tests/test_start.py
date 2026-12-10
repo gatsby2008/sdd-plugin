@@ -146,7 +146,9 @@ class TestWriteSpecScaffold(TmpSpecCase):
         file_path = _start.write_spec_scaffold("s", str(self.tmp), "none", "freetext")
         content = Path(file_path).read_text()
         self.assertIn("## Summary", content)
+        self.assertIn("## Why", content)
         self.assertIn("## Behavior", content)
+        self.assertIn("## Success Criteria", content)
         self.assertIn("## Open Questions", content)
 
 

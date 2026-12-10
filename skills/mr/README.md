@@ -31,7 +31,7 @@ Manual mode is always available when `glab` is missing.
 1. detect branch and ticket/slug
 2. target branch: `development` (default); override with `--target <branch>`
 3. read spec if present (`.specwork/_spec/<id>-spec.md`)
-4. publish spec in-repo to `docs/specs/<id>-spec.md` and commit it — skipped silently when no `.specwork` spec exists
+4. archive the spec in-repo at `docs/specs/<id>-spec.md` and commit it (its only home; the docs-registry keeps no copy) — skipped silently when no `.specwork` spec exists
 5. read commit history vs target branch
 6. run behind check (`fetch` + `rev-list`)
 7. offer `rebase / skip / cancel` when behind
@@ -41,7 +41,7 @@ Manual mode is always available when `glab` is missing.
 9. generate MR title + short description
 10. push branch
 11. create/update via `glab` or print manual GitLab URL + copy/paste body
-12. publish spec to the central registry (`$CLAUDE_DOC_HOME/spec-registry/<service>/<id>-spec.md`) when a `.specwork` spec exists — skipped silently otherwise
+12. print a hint to run `/sdd:doc-catalog` after the merge when the diff touches endpoints, events, integrations, `docs/adr/` or `docs/specs/`
 
 ---
 

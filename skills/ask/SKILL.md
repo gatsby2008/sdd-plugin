@@ -1,8 +1,8 @@
 ---
 name: ask
-description: One query over the docs-registry — service catalogs, ADRs, specs and investigations. Loads only the documents that match the question (within a budget), grounds every claim in `raw/`, and navigates the `wiki/` backlinks when that layer exists. Optional `type:` / `service:` filters. Ask "who consumes the LeadCreated event and why did we design it that way?", "which specs have open questions?", "have we seen ReportToken reuse before?".
+description: One query over the docs-registry — service catalogs (with their index of each repo's ADRs and specs), investigations, and any ADRs/specs still in the legacy registries. Loads only the documents that match the question (within a budget), grounds every claim in `raw/`, and navigates the `wiki/` backlinks when that layer exists. Optional `type:` / `service:` filters. Ask "who consumes the LeadCreated event and why did we design it that way?", "which specs have open questions?", "have we seen ReportToken reuse before?".
 argument-hint: "free-text question  [type:catalog|adr|spec|investigation]  [service:<name>]"
-allowed-tools: Read, Bash(python3 ${CLAUDE_PLUGIN_ROOT}/lib/registry.py:*), Bash(ls:*), Bash(find:*), Bash(grep:*), Bash(cat:*)
+allowed-tools: Read, Bash(python3 ${CLAUDE_PLUGIN_ROOT}/lib/registry.py:*), Bash(ls:*), Bash(find:*), Bash(grep:*), Bash(cat:*), Bash(git rev-parse:*), Bash(git remote:*)
 ---
 
 # Ask — unified knowledge query
@@ -14,6 +14,11 @@ from it, grounding every claim in `raw/`.
 
 - **`raw/` (`$CLAUDE_DOC_HOME`) is the source of truth.** The `doc-*` commands write it
   directly, so it is always current. Every claim must cite a `raw/` file.
+- **ADRs and specs live in each service's repo** (`docs/adr/`, `docs/specs/`). The
+  registry holds only an index of them: the **Decisions & Specs** section at the end of
+  each catalog — title, status, one line, and the file's path in that repo. Older ADRs
+  and specs may still sit in `adr-registry/` and `spec-registry/`; read those like any
+  other `raw/` file.
 - **`wiki/` (a sibling of `raw/`, when present) is a compiled navigation index** of
   `[[backlinks]]`, refreshed by `/sdd:doc-ingest`. It can lag `raw/`. Navigate it; never
   answer from it alone.
@@ -46,6 +51,13 @@ It prints, in order:
   (`<Registry>/<path>`). Do this especially when `LOADED` says none matched: term search
   misses synonyms and Spanish questions over English docs; titles don't.
 - A section you need was `[omitted …]` from a trimmed doc → read the file.
+- A **Decisions & Specs** row answers the question only in part (the one line is the
+  gist, not the reasoning) → read the document in its repo:
+  - the row's service is the repo you are in (its `origin` matches the catalog's
+    `Repo:` line, or `git rev-parse --show-toplevel` has that service's name) → `cat`
+    the path from the repo root;
+  - otherwise answer from the one line, cite the catalog row with its `Repo:` and path,
+    and say the full reasoning is in that file. Never guess its content.
 
 ## Step 3 — Navigate the wiki (only if a `WIKI:` line was printed)
 
@@ -69,8 +81,10 @@ Question: Who consumes LeadCreated, and why did we design it that way?
 Consumed by (service-catalog/marketing-service.md, service-catalog/consent-service.md):
   marketing-service ← SQS marketing-lead-events-queue
   consent-service   ← SQS consent-lead-events-queue
-Design rationale (adr-registry/leads-service/PROJ-12-ADR-002-sns-fanout.md):
-  Fan-out via SNS chosen over direct calls to decouple consumers …
+Design rationale (service-catalog/leads-service.md, Decisions & Specs →
+leads-service repo, docs/adr/PROJ-12-ADR-002-sns-fanout.md):
+  Fan-out via SNS decouples consumers from the lead write path. The full
+  reasoning (alternatives, consequences) is in that ADR.
 ```
 
 If the registry does not cover the question, say what you read (the `INDEX` size and
@@ -81,5 +95,6 @@ what you opened) and offer to widen — never invent.
 ## Related Skills
 
 - `/sdd:doc-ingest` — builds/refreshes the `wiki/` layer this skill navigates.
-- `/sdd:doc-catalog` · `/sdd:doc-adr` · `/sdd:doc-spec` · `/sdd:doc-investigation` — write
-  the `raw/` registries answers are grounded in.
+- `/sdd:doc-catalog` · `/sdd:doc-investigation` — write the `raw/` registries answers are
+  grounded in; the catalog indexes the ADRs (`/sdd:doc-adr`) and specs (`/sdd:mr`,
+  `/sdd:doc-spec`) that live in each service repo.

@@ -6,7 +6,7 @@
     {
       "name": "sdd",
       "source": "./",
-      "description": "The SDD pipeline (/sdd:start → … → close) plus doc/ADR/spec registry commands and stack-aware reviewer agents."
+      "description": "The SDD pipeline (/sdd:start → … → close) plus documentation commands (ADRs and specs in each repo, a cross-service catalog registry) and stack-aware reviewer agents."
     }
   ]
 }

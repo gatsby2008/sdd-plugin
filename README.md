@@ -2,7 +2,8 @@
 
 The Spec-Driven Development (SDD) pipeline, packaged as a **Claude Code plugin**:
 a gated chain of `/sdd:*` commands that take a feature from idea to merged MR,
-plus doc/ADR/spec registry commands and stack-aware reviewer agents.
+plus documentation commands (ADRs and specs in each repo, a cross-service
+catalog registry) and stack-aware reviewer agents.
 
 Everything is namespaced under `sdd:` and installed through `/plugin` — it
 touches only your own Claude Code config, nothing shared, and nobody gets it
@@ -60,7 +61,7 @@ sdd-plugin/
 │   │   code-review, mr-review, mr-address, state, whatnext, handoff,
 │   │   pause, restore, resync, undo, test-design, test-impl
 │   ├── doc-catalog, doc-adr, doc-spec, doc-investigation,
-│   │   doc-ingest, ask       (ask: one query over all registries)
+│   │   doc-ingest, ask       (ask: one query over the registry)
 │   └── api-contract-review, concurrency-review, jpa-patterns, logging-patterns
 ├── agents/
 │   ├── java/  → sdd:java:quality-reviewer, sdd:java:security-reviewer

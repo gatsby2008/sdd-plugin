@@ -1,8 +1,8 @@
 ---
 name: doc-catalog
-description: Generate a service catalog for the current microservice (Java Spring Boot or frontend) and store it in the central service-catalog registry (default ~/.claude/service-catalog/, override with $CLAUDE_DOC_HOME). Scans the codebase to extract endpoints, integrations, dependencies, and key configuration. Use when starting a new service, after adding a new endpoint or integration, or when the catalog is out of date. `/sdd:doc-catalog list` shows what is already registered.
+description: Generate a service catalog for the current microservice (Java Spring Boot or frontend) and store it in the central service-catalog registry (default ~/.claude/service-catalog/, override with $CLAUDE_DOC_HOME). Scans the codebase to extract endpoints, integrations, dependencies, and key configuration, and indexes the repo's ADRs (docs/adr/) and specs (docs/specs/) so other services can find them. Use when starting a new service, after a change adds an endpoint, integration, ADR or spec merges, or when the catalog is out of date. `/sdd:doc-catalog list` shows what is already registered.
 argument-hint: "[list] — omit to generate + store; 'list' to show the registry"
-allowed-tools: Read, Write, Bash(find src:*), Bash(find .:*), Bash(find app:*), Bash(find pages:*), Bash(grep -r:*), Bash(cat src/**/*.java), Bash(cat src/**/*.yml), Bash(cat src/**/*.yaml), Bash(cat src/**/*.properties), Bash(cat pom.xml), Bash(cat package.json), Bash(cat next.config.*), Bash(ls:*), Bash(git rev-parse:*), Bash(python3 ${CLAUDE_PLUGIN_ROOT}/lib/registry.py:*), Bash(mkdir:*), Bash(git rev-parse:*), Bash(stat:*)
+allowed-tools: Read, Write, Bash(find src:*), Bash(find .:*), Bash(find app:*), Bash(find pages:*), Bash(grep -r:*), Bash(cat src/**/*.java), Bash(cat src/**/*.yml), Bash(cat src/**/*.yaml), Bash(cat src/**/*.properties), Bash(cat pom.xml), Bash(cat package.json), Bash(cat next.config.*), Bash(ls:*), Bash(git rev-parse:*), Bash(python3 ${CLAUDE_PLUGIN_ROOT}/lib/registry.py:*), Bash(mkdir:*), Bash(git rev-parse:*), Bash(git remote:*), Bash(stat:*)
 ---
 
 # Service Catalog
@@ -24,6 +24,14 @@ Supports two stacks:
 
 The catalog is generated from the code, not written by hand. This keeps it accurate —
 it reflects what is actually deployed, not what someone documented 6 months ago.
+
+It is the **living** description of the service — what it is today — while the
+per-change documents stay in the repo: specs in `docs/specs/` (what each change did and
+why) and ADRs in `docs/adr/` (why the architecture is the way it is). The catalog does
+not copy them: its **Decisions & Specs** section is an index, one line per document
+with its path in the repo, so `/sdd:ask` can tell another service that a decision
+exists and where to read it. Its **Overview** says what the service owns and what it
+leaves to other services, which is what an agent changing a neighbor needs most.
 
 ---
 
@@ -117,7 +125,8 @@ and `/sdd:ask` shows it next to every catalog it loads. Outside a git repo, omit
 `REF` below means `${CLAUDE_PLUGIN_ROOT}/skills/doc-catalog/REFERENCE.md`. Once the
 stack is known, read **only** its two sections before scanning: REF § Scanning Rules —
 <stack> (what to extract and how) and REF § Output Format — <stack> (the catalog
-template). List mode reads neither.
+template), plus REF § Decisions & Specs Index, which both stacks share. List mode
+reads none of them.
 
 ---
 
@@ -133,6 +142,7 @@ template). List mode reads neither.
 | 6 | Scans for `@FeignClient` interfaces → extracts service dependencies, **outbound auth, and resilience config** |
 | 7 | Scans for `@Scheduled` → extracts background jobs |
 | 8 | Scans for inbound webhook/callback endpoints and consumer-facing presigned-URL TTLs |
+| 8b | Indexes `docs/adr/` and `docs/specs/` → Decisions & Specs (REF § Decisions & Specs Index) |
 | 9 | Resolves the service name (see Service Name) → registry key `<service-name>.md` |
 | 10 | If a catalog for this service already exists in the registry → merges with it (see Merge Strategy) |
 | 11 | Prints the catalog (template: REF § Output Format — Java Spring Boot) and writes it straight to `service-catalog/<service-name>.md` (no in-repo copy, no confirmation prompt) |
@@ -148,6 +158,7 @@ template). List mode reads neither.
 | 4 | Scans `package.json` dependencies → extracts meaningful external SDK integrations |
 | 5 | Scans for feature flag usage → extracts flags and their purpose |
 | 6 | Scans `.env.example`, `next.config.*`, `vite.config.*` → extracts key environment variables |
+| 6b | Indexes `docs/adr/` and `docs/specs/` → Decisions & Specs (REF § Decisions & Specs Index) |
 | 7 | Resolves the service name (see Service Name) → registry key `<service-name>.md` |
 | 8 | If a catalog for this service already exists in the registry → merges with it (see Merge Strategy) |
 | 9 | Prints the catalog (template: REF § Output Format — Frontend) and writes it straight to `service-catalog/<service-name>.md` (no in-repo copy, no confirmation prompt) |
@@ -160,8 +171,8 @@ template). List mode reads neither.
 
 The service name is both the catalog's `# <ServiceName>` heading and the registry
 filename `<service-name>.md`. Resolve it in this order (first hit wins) — the **same
-order** `/sdd:doc-adr` and `/sdd:doc-spec` use, so the service-catalog, adr-registry,
-and spec-registry all agree on one key per service:
+order** `/sdd:doc-investigation` and `lib/service-name.sh` use, so the service-catalog
+and investigation-registry agree on one key per service:
 
 1. `spring.application.name` from `application.yml` / `application.yaml`
    (or `application.properties`) — authoritative for Spring services, it is the
@@ -188,7 +199,12 @@ overwrite:
 2. For each section: if the scanned code produces a different result, take the
    freshly scanned result (the code is the source of truth)
 3. Preserve any manually written content marked with `<!-- manual -->` — never
-   overwrite it; carry it forward into the new file
+   overwrite it; carry it forward into the new file. This is how a confirmed
+   **Owns / Doesn't own** survives: once a person has corrected it, they mark it
+   `<!-- manual -->` and later scans keep it.
+4. **Decisions & Specs is always rebuilt** from `docs/adr/` and `docs/specs/` of the
+   checked-out branch — never merged with the old rows. A document deleted from the
+   repo disappears from the index.
 
 There is **no in-repo `docs/service-info.md`** to reconcile — the registry copy is the
 only one, so "merge" means merging the new scan into the existing registry entry.
@@ -216,6 +232,11 @@ ls -1 "${CLAUDE_DOC_HOME:-$HOME/.claude}/service-catalog"/*.md 2>/dev/null | xar
 
 Then print the confirmation block, substituting the real names:
 
+When the Overview's **Owns / Doesn't own** is still `[INFERRED]` (not yet marked
+`<!-- manual -->`), say so before the confirmation block, once: "Owns / Doesn't own
+was inferred from the code — confirm it with the team, then mark it `<!-- manual -->`."
+The code shows what the service does, not always what it is responsible for.
+
 ```text
 Stored: ~/.claude/service-catalog/<service-name>.md
 
@@ -238,11 +259,14 @@ This skill has no dependency on `.specwork/` artifacts and does not affect
 `/sdd:whatnext`, `/sdd:state`, or any other SDD pipeline skill. It can be run at any
 point — on an existing service, after a new endpoint or page is added, or as
 part of onboarding a service to the catalog. It writes only to the registry, never to
-the service repo's working tree.
+the service repo's working tree. Run it on the branch whose state the catalog should
+describe — normally the target branch, after the MR merges — because the Decisions &
+Specs index lists what that branch holds.
 
 ---
 
 ## Related Skills
 
 - `ask` — one query across every registry (catalog included)
-- `doc-adr` — capture architectural decisions made while building or evolving the service
+- `doc-adr` — capture architectural decisions in `docs/adr/`, which this catalog indexes
+- `doc-spec` / `mr` — archive specs in `docs/specs/`, which this catalog indexes
