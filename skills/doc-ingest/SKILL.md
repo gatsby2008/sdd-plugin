@@ -66,7 +66,8 @@ newest timestamp as the watermark:
 
 ```bash
 grep -oE '^## \[[0-9-]+\]' "$WIKI/log.md" | head -1     # newest log date = watermark
-find "$RAW" -name '*.md' -newermt "<watermark>" -not -path '*/templates/*'
+find "$RAW" -name '*.md' -newermt "<watermark>" -not -path '*/templates/*' \
+  -not -path '*/adr-registry/*' -not -path '*/spec-registry/*'
 ```
 
 Announce the source(s) before compiling. Prefer **incremental** compiles (a few files)

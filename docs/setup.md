@@ -78,14 +78,13 @@ Verify after install:
 ### Persistent Rules Files
 
 - `${CLAUDE_PLUGIN_ROOT}/AGENTS.md` — global execution and safety constraints
-- `./.claude/service-rules.md` — service-level business invariants in each consumer project
+- `./.claude/rules/*.md` — service-level business invariants in each consumer project, one file per topic (optional)
 - `${CLAUDE_PLUGIN_ROOT}/lib/jira.sh` — direct Jira REST helper for `/sdd:start`
 
-Template source installed with the SDD bundle:
+To start a rules file, copy `${CLAUDE_PLUGIN_ROOT}/templates/service-rules.md` to
+`.claude/rules/` and replace its examples. `/sdd:start` does not create one.
 
-- `${CLAUDE_PLUGIN_ROOT}/templates/service-rules.md`
-
-`/sdd:start` reads both and writes compact reusable rules to `.specwork/_state/<slug>-rules.json`.
+`/sdd:start` reads the first two and writes compact reusable rules to `.specwork/_state/<slug>-rules.json`.
 `/sdd:start` also initializes `.specwork/_state/<slug>-implementation-cache.json` for feature-local implementation memory.
 
 ### 1) Jira REST credentials (optional but recommended)

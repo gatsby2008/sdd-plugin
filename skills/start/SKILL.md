@@ -2,7 +2,7 @@
 name: start
 description: Initialize SDD pipeline on current branch or create a working branch. Flexible branch handling. Fetches Jira, sets up .specwork state and source. Does not write the spec — run /sdd:spec next to draft it.
 argument-hint: "<TICKET-NNNNN|description>"
-allowed-tools: Write, Bash(git switch:*), Bash(git branch:*), Bash(git fetch:*), Bash(git pull:*), Bash(git status:*), Bash(git rev-parse:*), Bash(git symbolic-ref:*), Bash(mkdir:*), Bash(grep:*), Bash(find .specwork:*), Bash(rm -rf .specwork:*), Bash(cat .specwork/_spec/*), Bash(cat ${CLAUDE_PLUGIN_ROOT}/AGENTS.md), Bash(cat .claude/service-rules.md), Bash(cat ${CLAUDE_PLUGIN_ROOT}/templates/service-rules.md), Bash(cat ${CLAUDE_PLUGIN_ROOT}/lib/jira.sh), Bash(cat .claude/settings.local.json), Bash(cat .claude/settings.json), Bash(curl:*), Bash(test:*), Bash(python3:*), Bash(python3 ${CLAUDE_PLUGIN_ROOT}/lib/start.py:*), Bash(printenv:*)
+allowed-tools: Write, Bash(git switch:*), Bash(git branch:*), Bash(git fetch:*), Bash(git pull:*), Bash(git status:*), Bash(git rev-parse:*), Bash(git symbolic-ref:*), Bash(mkdir:*), Bash(grep:*), Bash(find .specwork:*), Bash(rm -rf .specwork:*), Bash(cat .specwork/_spec/*), Bash(cat ${CLAUDE_PLUGIN_ROOT}/AGENTS.md), Bash(cat .claude/service-rules.md), Bash(cat ${CLAUDE_PLUGIN_ROOT}/lib/jira.sh), Bash(cat .claude/settings.local.json), Bash(cat .claude/settings.json), Bash(curl:*), Bash(test:*), Bash(python3:*), Bash(python3 ${CLAUDE_PLUGIN_ROOT}/lib/start.py:*), Bash(printenv:*)
 ---
 
 # Start
@@ -35,7 +35,7 @@ Runs `/init` to bootstrap the project's `CLAUDE.md` **only when none exists**, t
 | 4 | Suggest and confirm branch handling |
 | 5 | Create a new feature branch or keep the current branch |
 | 6 | Initialize `.specwork/` folders: `_spec/`, `_state/`, `_progress/` (working execution memory) |
-| 7 | Load persistent rules from `${CLAUDE_PLUGIN_ROOT}/AGENTS.md` and `./.claude/service-rules.md` in the active project (if present) |
+| 7 | Load persistent rules from `${CLAUDE_PLUGIN_ROOT}/AGENTS.md` and `./.claude/rules/*.md` (or a single `./.claude/service-rules.md`) in the active project, if present |
 | 8 | Run `python3 ${CLAUDE_PLUGIN_ROOT}/lib/start.py` to generate rules.json, cache, state.json, and source.md in one call (it also gitignores `.specwork/`) |
 | 9 | Tell the user to run `/sdd:spec` to draft `spec.md` from the captured source and run triage |
 
@@ -257,7 +257,6 @@ python3 ${CLAUDE_PLUGIN_ROOT}/lib/start.py \
   --input-type jira \
   --branch "<branch>" \
   --base-branch "<base>" \
-  --scaffold-rules-template ${CLAUDE_PLUGIN_ROOT}/templates/service-rules.md \
   --rules \
     ${CLAUDE_PLUGIN_ROOT}/AGENTS.md \
     .claude/service-rules.md \
@@ -280,7 +279,6 @@ python3 ${CLAUDE_PLUGIN_ROOT}/lib/start.py \
   --branch "<branch>" \
   --base-branch "<base>" \
   --source-body "<full free-text description verbatim>" \
-  --scaffold-rules-template ${CLAUDE_PLUGIN_ROOT}/templates/service-rules.md \
   --rules \
     ${CLAUDE_PLUGIN_ROOT}/AGENTS.md \
     .claude/service-rules.md \
@@ -291,10 +289,9 @@ python3 ${CLAUDE_PLUGIN_ROOT}/lib/start.py \
 The Jira path doesn't need this — `jira_write_issue_markdown` (see below) writes
 the fetched issue straight into `source.md`.
 
-The script creates: `state.json`, `rules.json`, `implementation-cache.json`,
-`source.md` (the `--source-body` contents, or a placeholder when omitted),
-and an **empty `spec.md` scaffold** — a placeholder only. `/sdd:start` never writes
-spec *content*; `/sdd:spec` drafts the canonical spec downstream skills consume. It
+The script creates: `state.json`, `rules.json`, `implementation-cache.json` and
+`source.md` (the `--source-body` contents, or a placeholder when omitted). It never
+creates `spec.md`; `/sdd:spec` drafts the canonical spec downstream skills consume. It
 prints a JSON summary with the paths to each artifact and `source_has_body` (true when
 the body was captured).
 
@@ -344,17 +341,17 @@ The fallback to free-text (using the ticket id as a title placeholder) is only a
 
 The spec template (`templates/spec.md`) and spec-writing rules belong to `/sdd:spec`, which drafts `.specwork/_spec/<slug>-spec.md`. Read the relevant section before writing each artifact.
 
-Project-level scaffolding (handled by `start.py`, not by this skill in prose):
+Project rules:
 
-- Service rules can live either as a single `./.claude/service-rules.md` (legacy) or as per-topic
-  files under `./.claude/rules/*.md` (preferred — each file is one domain, auto-loaded by Claude
-  Code). `start.py` reads both: `.claude/rules` is passed as a `--rules` source and expands to
-  every `*.md` inside it.
-- The "scaffold only when neither exists" decision is **enforced in code**: the
-  `--scaffold-rules-template` flag (already wired into the invocation above) makes `start.py`
-  create `./.claude/rules/service-rules.md` from the template **only** when there is no
-  `./.claude/service-rules.md` and no `./.claude/rules/*.md`. Existing rules are never overwritten.
-  The JSON summary reports the outcome under `rules_scaffold`.
+- They live as per-topic files under `./.claude/rules/*.md` (each file is one domain,
+  auto-loaded by Claude Code), or as a single `./.claude/service-rules.md` (older layout).
+  `start.py` reads both: `.claude/rules` is passed as a `--rules` source and expands to every
+  `*.md` inside it.
+- `/sdd:start` **never creates a rules file**: a project without rules runs on
+  `${CLAUDE_PLUGIN_ROOT}/AGENTS.md` alone. To start one, copy
+  `${CLAUDE_PLUGIN_ROOT}/templates/service-rules.md` and replace its examples.
+- `start.py` skips a file that is still the unedited template, and any placeholder line left
+  in an edited one. Relay its warning when it prints one.
 
 ---
 

@@ -18,7 +18,8 @@ Reference material for `/sdd:close`. `SKILL.md` is the execution flow and holds 
    `No durable rules to promote.` and go to Step 7.
 3. **Choose a target per candidate.** If `.claude/rules/*.md` exist, pick the topic file
    whose subject matches, and a section heading inside it. Otherwise target
-   `.claude/service-rules.md` and one of its sections (`Business Invariants`,
+   the project's `.claude/service-rules.md` if it has one, else a new
+   `.claude/rules/service-rules.md`, and one of its sections (`Business Invariants`,
    `Fallback and Idempotency`, `Architecture Constraints`, `Historical Constraints`).
 4. **Check for conflicts.** If a candidate contradicts an existing rule, do **not**
    propose it as a write — list it separately as a question for the user

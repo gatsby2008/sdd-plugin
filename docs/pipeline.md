@@ -221,7 +221,7 @@ up front and the rest of the pipeline flows.
 ### `/sdd:close`
 - Wipes `.specwork/` after merge (or reset)
 - Warns before wiping when the spec was never published to `docs/specs/<slug>-spec.md` — the spec and its test tags would be left without a record
-- Before wiping (interactive only), proposes up to 4 durable rules from the closed spec for `.claude/service-rules.md` or the matching `.claude/rules/*.md`; writes only the ones you approve, as new bullets tagged `_(from spec <slug>, <date>)_`. Existing hand-written rules are never edited — `lib/promote.py` refuses any write that would change an existing line
+- Before wiping (interactive only), proposes up to 4 durable rules from the closed spec for the matching `.claude/rules/*.md`; writes only the ones you approve, as new bullets tagged `_(from spec <slug>, <date>)_`. Existing hand-written rules are never edited — `lib/promote.py` refuses any write that would change an existing line
 - On a feature branch, offers to delete the local branch and switch back to the parent (never touches the remote branch)
 - Never reverts or deletes source-tree changes outside `.specwork/`
 

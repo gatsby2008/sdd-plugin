@@ -174,11 +174,6 @@ change — add them for a useful archive."
 - Never commit; never write to the docs-registry.
 - Destination filename must end in `-spec.md` or the catalog index will not list it.
 
-**Specs from before this layout** live in the docs-registry at
-`$CLAUDE_DOC_HOME/spec-registry/<service>/`. `/sdd:ask` still reads them there; to move
-them into their repos, see `docs/doc-overview.md` § "Moving ADRs and specs into the
-service repos".
-
 ---
 
 ## Related Skills

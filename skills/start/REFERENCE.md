@@ -61,13 +61,13 @@ This file is append/update only during the feature lifecycle and is consumed by 
 {
   "schema_version": 1,
   "id": "<slug>",
-  "source_files": ["${CLAUDE_PLUGIN_ROOT}/AGENTS.md", ".claude/service-rules.md"],
+  "source_files": ["${CLAUDE_PLUGIN_ROOT}/AGENTS.md", ".claude/rules/leads.md"],
   "global_rules": [
     "Never silently infer missing business rules.",
     "Open Questions block implementation."
   ],
   "service_rules": [
-    "<invariant extracted from service-rules.md>"
+    "<invariant extracted from .claude/rules/leads.md>"
   ]
 }
 ```

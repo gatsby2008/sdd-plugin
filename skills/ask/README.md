@@ -26,7 +26,8 @@ degrades it gracefully to "the four typed queries, merged" rather than a wrong a
 ```
 
 Add `type:catalog` / `type:adr` / `type:spec` / `type:investigation` to scope to one
-registry (reproducing a single-registry query); omit it to search across all four.
+kind of document; omit it to search them all. ADRs and specs come from the repo you are in
+(`docs/adr/`, `docs/specs/`); other services' are indexed in their catalogs.
 
 ## What it does
 
